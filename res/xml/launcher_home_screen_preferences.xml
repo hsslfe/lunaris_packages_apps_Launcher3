@@ -167,6 +167,335 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
+        <PreferenceScreen
+            android:key="pref_animation_lab_screen"
+            android:title="@string/app_animation_lab_title"
+            android:summary="@string/app_animation_lab_summary">
+            <SwitchPreferenceCompat
+                android:key="pref_animation_lab_enabled"
+                android:title="@string/app_animation_enable"
+                android:defaultValue="false"
+                android:persistent="true" />
+        <PreferenceScreen
+            android:key="pref_animation_lab_open_screen"
+            android:title="@string/app_animation_open_title"
+            android:dependency="pref_animation_lab_enabled">
+            <ListPreference
+                android:key="pref_animation_lab_open_preset"
+                android:title="@string/app_animation_preset"
+                android:entries="@array/app_animation_presets_entries"
+                android:entryValues="@array/app_animation_presets_values"
+                android:defaultValue="stock"
+                android:summary="%s"
+                android:persistent="true" />
+            <PreferenceCategory android:key="pref_animation_lab_open_custom"
+                android:title="@string/app_animation_custom">
+                <ListPreference
+                    android:key="pref_animation_lab_open_curve"
+                    android:title="@string/app_animation_curve"
+                    android:entries="@array/app_animation_curves_entries"
+                    android:entryValues="@array/app_animation_curves_values"
+                    android:defaultValue="stock"
+                    android:summary="%s"
+                    android:persistent="true" />
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_duration"
+                    android:title="@string/app_animation_duration"
+                    android:defaultValue="500"
+                    android:min="250"
+                    android:max="1000"
+                    settings:interval="10"
+                    settings:units="ms"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_stiffness"
+                    android:title="@string/app_animation_stiffness"
+                    android:defaultValue="270"
+                    android:min="100"
+                    android:max="600"
+                    settings:interval="10"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_damping"
+                    android:title="@string/app_animation_damping"
+                    android:defaultValue="90"
+                    android:min="65"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_velocity"
+                    android:title="@string/app_animation_velocity"
+                    android:defaultValue="100"
+                    android:min="0"
+                    android:max="150"
+                    settings:interval="5"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_morph"
+                    android:title="@string/app_animation_morph"
+                    android:defaultValue="100"
+                    android:min="50"
+                    android:max="150"
+                    settings:interval="5"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_radius"
+                    android:title="@string/app_animation_radius"
+                    android:defaultValue="0"
+                    android:min="0"
+                    android:max="32"
+                    settings:interval="1"
+                    settings:units="dp"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_scale"
+                    android:title="@string/app_animation_scale"
+                    android:defaultValue="85"
+                    android:min="80"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_alpha"
+                    android:title="@string/app_animation_alpha"
+                    android:defaultValue="85"
+                    android:min="50"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_bounce"
+                    android:title="@string/app_animation_bounce"
+                    android:defaultValue="0"
+                    android:min="0"
+                    android:max="15"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_x1"
+                    android:title="@string/app_animation_x1"
+                    android:defaultValue="20"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_y1"
+                    android:title="@string/app_animation_y1"
+                    android:defaultValue="0"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_x2"
+                    android:title="@string/app_animation_x2"
+                    android:defaultValue="20"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_open_y2"
+                    android:title="@string/app_animation_y2"
+                    android:defaultValue="100"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+            </PreferenceCategory>
+            <Preference android:key="pref_animation_lab_open_reset"
+                android:title="@string/app_animation_reset_profile" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="pref_animation_lab_close_screen"
+            android:title="@string/app_animation_close_title"
+            android:dependency="pref_animation_lab_enabled">
+            <ListPreference
+                android:key="pref_animation_lab_close_preset"
+                android:title="@string/app_animation_preset"
+                android:entries="@array/app_animation_presets_entries"
+                android:entryValues="@array/app_animation_presets_values"
+                android:defaultValue="stock"
+                android:summary="%s"
+                android:persistent="true" />
+            <PreferenceCategory android:key="pref_animation_lab_close_custom"
+                android:title="@string/app_animation_custom">
+                <ListPreference
+                    android:key="pref_animation_lab_close_curve"
+                    android:title="@string/app_animation_close_curve"
+                    android:entries="@array/app_animation_curves_entries"
+                    android:entryValues="@array/app_animation_curves_values"
+                    android:defaultValue="stock"
+                    android:summary="%s"
+                    android:persistent="true" />
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_duration"
+                    android:title="@string/app_animation_duration"
+                    android:defaultValue="500"
+                    android:min="250"
+                    android:max="1000"
+                    settings:interval="10"
+                    settings:units="ms"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_stiffness"
+                    android:title="@string/app_animation_stiffness"
+                    android:defaultValue="270"
+                    android:min="100"
+                    android:max="600"
+                    settings:interval="10"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_damping"
+                    android:title="@string/app_animation_damping"
+                    android:defaultValue="90"
+                    android:min="65"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_velocity"
+                    android:title="@string/app_animation_velocity"
+                    android:defaultValue="100"
+                    android:min="0"
+                    android:max="150"
+                    settings:interval="5"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_morph"
+                    android:title="@string/app_animation_morph"
+                    android:defaultValue="100"
+                    android:min="50"
+                    android:max="150"
+                    settings:interval="5"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_radius"
+                    android:title="@string/app_animation_radius"
+                    android:defaultValue="0"
+                    android:min="0"
+                    android:max="32"
+                    settings:interval="1"
+                    settings:units="dp"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_scale"
+                    android:title="@string/app_animation_scale"
+                    android:defaultValue="85"
+                    android:min="80"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_alpha"
+                    android:title="@string/app_animation_alpha"
+                    android:defaultValue="85"
+                    android:min="50"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_bounce"
+                    android:title="@string/app_animation_bounce"
+                    android:defaultValue="0"
+                    android:min="0"
+                    android:max="15"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_delay"
+                    android:title="@string/app_animation_delay"
+                    android:defaultValue="0"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="5"
+                    settings:units="ms"
+                    android:persistent="true" />
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_x1"
+                    android:title="@string/app_animation_x1"
+                    android:defaultValue="20"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_y1"
+                    android:title="@string/app_animation_y1"
+                    android:defaultValue="0"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_x2"
+                    android:title="@string/app_animation_x2"
+                    android:defaultValue="20"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+
+                <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                    android:key="pref_animation_lab_close_y2"
+                    android:title="@string/app_animation_y2"
+                    android:defaultValue="100"
+                    android:min="0"
+                    android:max="100"
+                    settings:interval="1"
+                    settings:units="%"
+                    android:persistent="true" />
+            </PreferenceCategory>
+            <Preference android:key="pref_animation_lab_close_reset"
+                android:title="@string/app_animation_reset_profile" />
+        </PreferenceScreen>
+            <Preference android:key="pref_animation_lab_reset"
+                android:title="@string/app_animation_reset_all" />
+        </PreferenceScreen>
+
         <SwitchPreferenceCompat
             android:key="pref_wallpaper_carousel"
             android:title="@string/wallpaper_carousel_title"
