@@ -96,7 +96,7 @@ public final class CosWorkspaceRevealAnim {
                 R.dimen.max_depth_blur_radius_enhanced) : 0;
         if (blur) {
             content.addFloat(depth.stateDepth, MULTI_PROPERTY_VALUE,
-                    BACKGROUND_APP.getDepth(launcher), NORMAL.getDepth(launcher),
+                    depth.stateDepth.getValue(), NORMAL.getDepth(launcher),
                     CosAppAnimation.REVEAL);
             if (contentBlur) {
                 ValueAnimator blurAnimator = ValueAnimator.ofFloat(blurRadius, 0f);
@@ -144,8 +144,9 @@ public final class CosWorkspaceRevealAnim {
                         PropertySetter.NO_ANIM_PROPERTY_SETTER, BACKGROUND_APP, setup);
                 launcher.getWorkspace().setPivotToScaleWithSelf(hotseat);
                 if (blur) {
+                    // The incoming gesture may already have changed the depth. Do not
+                    // rewind it before the wallpaper animator takes ownership.
                     depth.pauseBlursOnWindows(true);
-                    depth.stateDepth.setValue(BACKGROUND_APP.getDepth(launcher));
                 }
                 if (contentBlur) depth.setAppAnimationBlur(blurRadius);
                 launcher.addEventCallback(EVENT_DESTROYED, destroyCallback);

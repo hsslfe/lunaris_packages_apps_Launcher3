@@ -199,7 +199,8 @@ class ScalingWorkspaceRevealAnim(
             if (blurLayer != null || !playAppLaunchBlur) {
                 depthController?.pauseBlursOnWindows(true)
             }
-            depthController?.stateDepth?.value = LauncherState.BACKGROUND_APP.getDepth(launcher)
+            // Keep the depth reached by the gesture or interrupted launch, rather
+            // than jumping back to the nominal background-app depth.
             depthController?.setStateWithAnimation(
                 LauncherState.NORMAL,
                 transitionConfig,
