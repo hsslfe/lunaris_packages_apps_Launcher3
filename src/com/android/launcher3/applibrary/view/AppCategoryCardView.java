@@ -66,6 +66,7 @@ public class AppCategoryCardView extends LinearLayout {
         mMiniIcon1 = findViewById(R.id.mini_icon_1);
         mMiniIcon2 = findViewById(R.id.mini_icon_2);
         mMiniIcon3 = findViewById(R.id.mini_icon_3);
+        updateAppearance();
 
         OnClickListener expandClick = v -> {
             if (mExpandListener != null && mGroup != null) {
@@ -82,6 +83,15 @@ public class AppCategoryCardView extends LinearLayout {
         if (mCardContent != null) {
             mCardContent.setOnClickListener(expandClick);
         }
+    }
+
+    private void updateAppearance() {
+        AppLibraryAppearance.applySurface(mCardContent, false, false);
+        AppLibraryAppearance.applySurface(mSlot3MiniCluster, true, false);
+        int foreground = AppLibraryAppearance.foreground(getContext());
+        mTitleView.setTextColor(foreground);
+        mTitleView.setShadowLayer(foreground == android.graphics.Color.BLACK ? 0f : 2.5f,
+                0f, 1f, 0x66000000);
     }
 
     @Override
@@ -104,6 +114,7 @@ public class AppCategoryCardView extends LinearLayout {
 
     public void bindGroup(AppCategoryGroup group, ActivityContext activityContext) {
         mGroup = group;
+        updateAppearance();
         if (group == null) {
             return;
         }

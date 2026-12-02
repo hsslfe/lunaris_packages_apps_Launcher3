@@ -70,6 +70,7 @@ public class AppLibraryAdapter extends RecyclerView.Adapter<AppLibraryAdapter.Vi
     }
 
     private void bindSuggestions(LinearLayout row, List<AppInfo> apps) {
+        AppLibraryAppearance.applySurface(row, false, false);
         int height = LauncherPrefs.APP_LIBRARY_SHOW_LABELS.get(row.getContext())
                 ? mActivityContext.getDeviceProfile().getAllAppsProfile().getCellHeightPx()
                 : mActivityContext.getDeviceProfile().getAllAppsProfile().getIconSizePx()

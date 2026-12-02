@@ -89,6 +89,7 @@ public class AppLibraryContainerView extends FrameLayout
     private boolean mPullToSearchEligible = false;
     private final Runnable mRefreshIcons = () -> {
         if (!isAttachedToWindow()) return;
+        updateSurfaceAppearance();
         mCategoryAdapter.notifyDataSetChanged();
         mSearchAdapter.notifyDataSetChanged();
         mExpandedSheet.refreshIcons();
@@ -218,6 +219,13 @@ public class AppLibraryContainerView extends FrameLayout
                         }
                     });
         }
+        updateSurfaceAppearance();
+    }
+
+    private void updateSurfaceAppearance() {
+        if (mSearchBar != null) mSearchBar.updateAppearance();
+        AppLibraryAppearance.applySurface(mSearchResultsView, false, false);
+        if (mAlphabetIndexer != null) mAlphabetIndexer.updateAppearance();
     }
 
     @Override
@@ -404,7 +412,7 @@ public class AppLibraryContainerView extends FrameLayout
         ThemeManager.INSTANCE.get(getContext()).addChangeListener(this);
         LauncherPrefs.get(getContext()).addListener(this, LauncherPrefs.APP_LIBRARY_SHOW_LABELS,
                 LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION, LauncherPrefs.APP_LIBRARY_ENABLED,
-                LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM);
+                LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM, LauncherPrefs.APP_LIBRARY_USE_MONET);
         if (mModel != null) mModel.setEnabled(LauncherPrefs.APP_LIBRARY_ENABLED.get(getContext()));
         onThemeChanged();
         if (mShowLabels != LauncherPrefs.APP_LIBRARY_SHOW_LABELS.get(getContext())) {
@@ -421,7 +429,7 @@ public class AppLibraryContainerView extends FrameLayout
                 LauncherPrefs.APP_LIBRARY_SHOW_LABELS,
                 LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION,
                 LauncherPrefs.APP_LIBRARY_ENABLED,
-                LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM);
+                LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM, LauncherPrefs.APP_LIBRARY_USE_MONET);
         super.onDetachedFromWindow();
     }
 
@@ -449,7 +457,8 @@ public class AppLibraryContainerView extends FrameLayout
             }
             return;
         }
-        if (LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION.getSharedPrefKey().equals(key)) {
+        if (LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION.getSharedPrefKey().equals(key)
+                || LauncherPrefs.APP_LIBRARY_USE_MONET.getSharedPrefKey().equals(key)) {
             onThemeChanged();
             return;
         }
