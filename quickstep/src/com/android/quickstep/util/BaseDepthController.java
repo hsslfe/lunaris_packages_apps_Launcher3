@@ -31,6 +31,7 @@ import android.os.IBinder;
 import android.os.Trace;
 import android.util.FloatProperty;
 import android.util.Log;
+import android.view.Choreographer;
 import android.view.CrossWindowBlurListeners;
 import android.view.SurfaceControl;
 import android.view.View;
@@ -102,6 +103,11 @@ public class BaseDepthController {
     protected final WallpaperManager mWallpaperManager;
     protected boolean mCrossWindowBlursEnabled;
 
+    private final Choreographer mChoreographer = Choreographer.getInstance();
+    private final Runnable mApplyPendingWallpaperZoom = this::applyPendingWallpaperZoom;
+    private boolean mWallpaperZoomPending;
+    private boolean mForceWallpaperZoom;
+    private float mPendingWallpaperZoom;
     private float mLastWallpaperZoom = -1f;
     @Nullable private IBinder mWallpaperWindowToken;
     private boolean mDisposed;
@@ -371,20 +377,38 @@ public class BaseDepthController {
             return;
         }
 
-        if (force || windowToken != mWallpaperWindowToken
-                || ((!Float.isNaN(mAppWallpaperDepth)
-                        || mWallpaperZoomHandoffFollowsState) && mLastWallpaperZoom != zoom)
-                || Math.abs(mLastWallpaperZoom - zoom) >= 0.015f
-                || (zoom == 0f && mLastWallpaperZoom != 0f)
-                || (zoom == 1f && mLastWallpaperZoom != 1f)) {
-            mWallpaperManager.setWallpaperZoomOut(windowToken, zoom);
-
-            mLastWallpaperZoom = zoom;
-            mWallpaperWindowToken = windowToken;
+        // State changes and remote animation callbacks can both run in one frame.
+        // Publish only the final zoom after the animation callbacks have finished.
+        mPendingWallpaperZoom = zoom;
+        mForceWallpaperZoom |= force;
+        if (!mWallpaperZoomPending && (mForceWallpaperZoom || windowToken != mWallpaperWindowToken
+                || zoom != mLastWallpaperZoom)) {
+            mWallpaperZoomPending = true;
+            mChoreographer.postCallback(Choreographer.CALLBACK_TRAVERSAL,
+                    mApplyPendingWallpaperZoom, null);
         }
     }
 
+    private void applyPendingWallpaperZoom() {
+        mWallpaperZoomPending = false;
+        boolean force = mForceWallpaperZoom;
+        mForceWallpaperZoom = false;
+        View rootView = mActivity.getRootView();
+        IBinder token = rootView == null ? null : rootView.getWindowToken();
+        if (mDisposed || token == null || (!force && token == mWallpaperWindowToken
+                && mPendingWallpaperZoom == mLastWallpaperZoom)) {
+            return;
+        }
+        mWallpaperManager.setWallpaperZoomOut(token, mPendingWallpaperZoom);
+        mLastWallpaperZoom = mPendingWallpaperZoom;
+        mWallpaperWindowToken = token;
+    }
+
     protected void onWallpaperWindowDetached() {
+        mChoreographer.removeCallbacks(Choreographer.CALLBACK_TRAVERSAL,
+                mApplyPendingWallpaperZoom, null);
+        mWallpaperZoomPending = false;
+        mForceWallpaperZoom = false;
         // Revoke ownership before cancel so the end callback cannot schedule
         // another wallpaper animation against a detached window.
         ValueAnimator animator = mAppWallpaperAnimator;
@@ -431,6 +455,7 @@ public class BaseDepthController {
                 }
             }
         });
+        submitWallpaperZoom(startZoom, false);
         animator.start();
     }
 
