@@ -20,8 +20,6 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.view.OneShotPreDrawListener;
-import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -79,22 +77,16 @@ public class AppLibraryContainerView extends FrameLayout
     private AppLibraryAdapter mCategoryAdapter;
     private AppLibrarySearchAdapter mSearchAdapter;
     private AppLibraryModel mModel;
-    private List<AppInfo> mRecentApps = List.of();
     private final ActivityContext mActivityContext;
     private final Rect mInsets = new Rect();
     private ValueAnimator mBlurAnimator;
     private float mCategoryBlurRadius;
-    private boolean mPendingRecentAppsBind;
-    private DefaultItemAnimator mRecentRowAnimator;
-    private int mRecentRowAnimationGeneration;
     private boolean mShowLabels;
-    private boolean mTouchInProgress;
     private final int mTouchSlop;
 
     private float mDownX;
     private float mDownY;
     private boolean mPullToSearchEligible = false;
-    private final Runnable mBindPendingRecentApps = this::bindPendingRecentApps;
     private final Runnable mRefreshIcons = () -> {
         if (!isAttachedToWindow()) return;
         mCategoryAdapter.notifyDataSetChanged();
@@ -169,7 +161,7 @@ public class AppLibraryContainerView extends FrameLayout
             layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
                 @Override
                 public int getSpanSize(int position) {
-                    return mCategoryAdapter.isRecentAppsPosition(position)
+                    return mCategoryAdapter.isSuggestionsPosition(position)
                             ? layoutManager.getSpanCount() : 1;
                 }
             });
@@ -178,15 +170,6 @@ public class AppLibraryContainerView extends FrameLayout
             mGridView.setItemAnimator(null);
             mGridView.setEdgeEffectFactory(new SpringEdgeEffectFactory());
             mGridView.setNestedScrollingEnabled(true);
-            mGridView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-                @Override
-                public void onScrollStateChanged(@NonNull RecyclerView view, int state) {
-                    if (state == RecyclerView.SCROLL_STATE_IDLE) {
-                        removeCallbacks(mBindPendingRecentApps);
-                        post(mBindPendingRecentApps);
-                    }
-                }
-            });
         }
 
         mSearchAdapter = new AppLibrarySearchAdapter(mActivityContext);
@@ -246,12 +229,10 @@ public class AppLibraryContainerView extends FrameLayout
         if (!hasWindowFocus) {
             if (mAlphabetIndexer != null) mAlphabetIndexer.cancelDrag();
             cancelPullToSearch();
-            mTouchInProgress = false;
         } else {
             mPullToSearchEligible = false;
         }
         if (hasWindowFocus) {
-            if (isShown()) onLibraryOpened();
             if (mSearchBar != null && !mSearchBar.isSearching()) {
                 mSearchBar.hideKeyboard();
                 if (mSearchBar.getEditText() != null) {
@@ -288,7 +269,6 @@ public class AppLibraryContainerView extends FrameLayout
             return true;
         }
         if (action == MotionEvent.ACTION_DOWN) {
-            mTouchInProgress = true;
             mDownX = ev.getX();
             mDownY = ev.getY();
             if (mExpandedSheet != null && mExpandedSheet.isOpen()) {
@@ -349,32 +329,23 @@ public class AppLibraryContainerView extends FrameLayout
                 getParent().requestDisallowInterceptTouchEvent(false);
             }
             mPullToSearchEligible = false;
-            mTouchInProgress = false;
             boolean result = super.dispatchTouchEvent(ev);
             mAlphabetTouchSequence = false;
             // Finish RecyclerView's gesture before opening the list and requesting the keyboard.
             if (openSearch && mSearchBar != null) mSearchBar.setSearching(true);
-            bindPendingRecentApps();
             return result;
         }
-        boolean handled = super.dispatchTouchEvent(ev);
-        if (action == MotionEvent.ACTION_DOWN && !handled) {
-            mTouchInProgress = false;
-            bindPendingRecentApps();
-        }
-        return handled;
+        return super.dispatchTouchEvent(ev);
     }
 
     public void setModel(AppLibraryModel model) {
         if (mModel != null) {
-            mModel.stopRecentAppsRefresh();
             mModel.removeListener(this);
         }
         mModel = model;
         if (mModel != null) {
             mModel.setEnabled(LauncherPrefs.APP_LIBRARY_ENABLED.get(getContext()));
             mModel.addListener(this);
-            resumeRecentAppsIfVisible();
         }
     }
 
@@ -399,23 +370,8 @@ public class AppLibraryContainerView extends FrameLayout
         mPullToSearchEligible = false;
     }
 
-    public void onLibraryOpening() {
-        if (mCategoryAdapter != null) mCategoryAdapter.setRecentAnimationsEnabled(false);
-        bindPendingRecentApps();
-        if (mModel != null && isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
-            mModel.refreshRecentApps();
-        }
-    }
-
-    public void onLibraryOpened() {
-        if (mCategoryAdapter != null) mCategoryAdapter.setRecentAnimationsEnabled(true);
-        resumeRecentAppsIfVisible();
-        bindPendingRecentApps();
-    }
-
     public void onLibraryClosing() {
         if (mAlphabetIndexer != null) mAlphabetIndexer.cancelDrag();
-        if (mCategoryAdapter != null) mCategoryAdapter.setRecentAnimationsEnabled(false);
     }
 
     public void onLibraryClosed() {
@@ -424,163 +380,12 @@ public class AppLibraryContainerView extends FrameLayout
             cancelSearchTransition();
             finishSearchTransition(mSearchTarget);
         }
-        finishRecentRowLayoutAnimation();
-        if (mCategoryAdapter != null && mGridView != null) {
-            mCategoryAdapter.finishRecentAnimations(mGridView);
-        }
-        if (mModel != null) mModel.stopRecentAppsRefresh();
-        removeCallbacks(mBindPendingRecentApps);
-        bindPendingRecentApps();
-    }
-
-    private void resumeRecentAppsIfVisible() {
-        if (mModel == null || !isAttachedToWindow() || getWindowVisibility() != View.VISIBLE
-                || !(mActivityContext instanceof Launcher launcher)
-                || launcher.getAppLibraryController() == null) return;
-        float progress = launcher.getAppLibraryController().getProgress();
-        if (progress >= 1f) return;
-        if (mCategoryAdapter != null) mCategoryAdapter.setRecentAnimationsEnabled(progress == 0f);
-        mModel.refreshRecentApps();
     }
 
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (mModel == null) return;
-        if (visibility == View.VISIBLE) {
-            resumeRecentAppsIfVisible();
-            bindPendingRecentApps();
-        } else {
-            // The library may remain the selected state behind a launched app or screen-off.
-            onLibraryClosed();
-        }
-    }
-
-    @Override
-    public void onRecentAppsUpdated(List<AppInfo> apps) {
-        if (mRecentApps.equals(apps)) return;
-        mRecentApps = apps;
-        if (shouldDeferRecentAppsBind()) {
-            mPendingRecentAppsBind = true;
-            return;
-        }
-        mPendingRecentAppsBind = false;
-        bindRecentApps();
-    }
-
-    private boolean shouldDeferRecentAppsBind() {
-        if (mGridView != null && mGridView.isComputingLayout()) {
-            removeCallbacks(mBindPendingRecentApps);
-            post(mBindPendingRecentApps);
-            return true;
-        }
-        if (!isShown() || getWindowVisibility() != View.VISIBLE) return false;
-        if (mTouchInProgress
-                || (mGridView != null
-                        && mGridView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE)) return true;
-        if (mActivityContext instanceof Launcher
-                && ((Launcher) mActivityContext).getAppLibraryController() != null) {
-            float progress = ((Launcher) mActivityContext).getAppLibraryController().getProgress();
-            // Bind silently while the opening surface is still almost entirely hidden.
-            return progress > 0f && progress < 0.85f;
-        }
-        return false;
-    }
-
-    private void bindPendingRecentApps() {
-        if (mPendingRecentAppsBind && !shouldDeferRecentAppsBind()) {
-            mPendingRecentAppsBind = false;
-            bindRecentApps();
-        }
-    }
-
-    private void bindRecentApps() {
-        if (mCategoryAdapter == null) return;
-
-        boolean hadRecentRow = mCategoryAdapter.isRecentAppsPosition(0);
-        boolean hasRecentRow = !mRecentApps.isEmpty();
-        if (hadRecentRow == hasRecentRow || mGridView == null) {
-            mCategoryAdapter.setRecentApps(mRecentApps);
-            return;
-        }
-
-        // Keep the start anchored so a late recent row cannot appear above the viewport.
-        // When scrolled, anchor the same category and its decorated pixel offset instead.
-        boolean keepAtStart = !mGridView.canScrollVertically(-1);
-        LinearLayoutManager layout =
-                mGridView.getLayoutManager() instanceof LinearLayoutManager manager
-                        ? manager : null;
-        int anchor = RecyclerView.NO_POSITION;
-        int offset = 0;
-        if (!keepAtStart && layout != null && !mGridView.hasPendingAdapterUpdates()) {
-            int first = layout.findFirstVisibleItemPosition();
-            if (first != RecyclerView.NO_POSITION) {
-                int category = Math.max(first, hadRecentRow ? 1 : 0);
-                View child = layout.findViewByPosition(category);
-                if (child != null) {
-                    RecyclerView.LayoutParams params =
-                            (RecyclerView.LayoutParams) child.getLayoutParams();
-                    offset = layout.getDecoratedTop(child) - params.topMargin
-                            - mGridView.getPaddingTop();
-                    anchor = category + (hasRecentRow ? 1 : -1);
-                }
-            }
-        }
-
-        // Only animate a structural row change on a settled, visible library. Normal
-        // recent icon updates still use the adapter's existing payload animation.
-        if (isLibraryFullyOpen() && mGridView.isAttachedToWindow()
-                && mGridView.isShown() && mGridView.isLaidOut()
-                && mGridView.getAlpha() == 1f && mSearchTransitionAnimator == null
-                && !mSearchTarget && !mTouchInProgress
-                && mGridView.getWindowVisibility() == View.VISIBLE
-                && mGridView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE
-                && ValueAnimator.areAnimatorsEnabled()) {
-            animateRecentRowLayoutChange();
-        }
-        mCategoryAdapter.setRecentApps(mRecentApps);
-        if (keepAtStart) {
-            scrollCategoryGridToStart();
-        } else if (anchor != RecyclerView.NO_POSITION && layout != null
-                && anchor < mCategoryAdapter.getItemCount()) {
-            layout.scrollToPositionWithOffset(anchor, offset);
-        }
-    }
-
-    private void animateRecentRowLayoutChange() {
-        // Scope RecyclerView's move/add/remove animations to this one structural update.
-        // Do not enable item animations for all category or icon refreshes.
-        if (mRecentRowAnimator == null) {
-            DefaultItemAnimator animator = new DefaultItemAnimator();
-            animator.setSupportsChangeAnimations(false);
-            animator.setMoveDuration(180);
-            animator.setAddDuration(120);
-            animator.setRemoveDuration(120);
-            mRecentRowAnimator = animator;
-            mGridView.setItemAnimator(animator);
-        }
-        DefaultItemAnimator animator = mRecentRowAnimator;
-        int generation = ++mRecentRowAnimationGeneration;
-        OneShotPreDrawListener.add(mGridView, () -> {
-            if (mRecentRowAnimator != animator
-                    || generation != mRecentRowAnimationGeneration) return;
-            animator.isRunning(() -> mGridView.post(() -> {
-                if (mRecentRowAnimator == animator
-                        && generation == mRecentRowAnimationGeneration
-                        && !animator.isRunning()) {
-                    finishRecentRowLayoutAnimation();
-                }
-            }));
-        });
-    }
-
-    private void finishRecentRowLayoutAnimation() {
-        ++mRecentRowAnimationGeneration;
-        DefaultItemAnimator animator = mRecentRowAnimator;
-        mRecentRowAnimator = null;
-        if (animator != null && mGridView != null && mGridView.getItemAnimator() == animator) {
-            mGridView.setItemAnimator(null);
-        }
+        if (mModel != null && visibility != View.VISIBLE) onLibraryClosed();
     }
 
     private void scrollCategoryGridToStart() {
@@ -601,7 +406,6 @@ public class AppLibraryContainerView extends FrameLayout
                 LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION, LauncherPrefs.APP_LIBRARY_ENABLED,
                 LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM);
         if (mModel != null) mModel.setEnabled(LauncherPrefs.APP_LIBRARY_ENABLED.get(getContext()));
-        resumeRecentAppsIfVisible();
         onThemeChanged();
         if (mShowLabels != LauncherPrefs.APP_LIBRARY_SHOW_LABELS.get(getContext())) {
             onPrefChanged(LauncherPrefs.APP_LIBRARY_SHOW_LABELS.getSharedPrefKey());
@@ -611,7 +415,6 @@ public class AppLibraryContainerView extends FrameLayout
     @Override
     protected void onDetachedFromWindow() {
         reset();
-        removeCallbacks(mBindPendingRecentApps);
         removeCallbacks(mRefreshIcons);
         ThemeManager.INSTANCE.get(getContext()).removeChangeListener(this);
         LauncherPrefs.get(getContext()).removeListener(this,
@@ -619,7 +422,6 @@ public class AppLibraryContainerView extends FrameLayout
                 LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION,
                 LauncherPrefs.APP_LIBRARY_ENABLED,
                 LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM);
-        mTouchInProgress = false;
         super.onDetachedFromWindow();
     }
 
@@ -640,9 +442,6 @@ public class AppLibraryContainerView extends FrameLayout
             if (mModel != null) mModel.setEnabled(enabled);
             if (!enabled) {
                 reset();
-                mCategoryAdapter.setRecentApps(List.of());
-                mPendingRecentAppsBind = false;
-                mRecentApps = List.of();
                 if (mActivityContext instanceof Launcher) {
                     ((Launcher) mActivityContext).getStateManager()
                             .goToState(com.android.launcher3.LauncherState.NORMAL);
@@ -661,7 +460,6 @@ public class AppLibraryContainerView extends FrameLayout
                         if (!isAttachedToWindow()) return;
                         mExpandedSheet.hide(false);
                         mCategoryAdapter.notifyDataSetChanged();
-                        bindRecentApps();
                     });
         }
     }
@@ -983,10 +781,6 @@ public class AppLibraryContainerView extends FrameLayout
         if (mAlphabetIndexer != null) {
             mAlphabetIndexer.setVisibility(View.GONE);
         }
-        if (mPendingRecentAppsBind) {
-            mPendingRecentAppsBind = false;
-            bindRecentApps();
-        }
         if (mGridView != null) {
             mGridView.stopScroll();
             SpringEdgeEffectFactory.finishSpringAnimations(mGridView);
@@ -999,7 +793,6 @@ public class AppLibraryContainerView extends FrameLayout
             getParent().requestDisallowInterceptTouchEvent(false);
         }
         mPullToSearchEligible = false;
-        mTouchInProgress = false;
         mAlphabetTouchSequence = false;
     }
 

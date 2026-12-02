@@ -54,23 +54,23 @@ public class AppLibraryScrollingTest {
                         LayoutInflater.from(mContext)
                                 .inflate(R.layout.app_library, new FrameLayout(mContext), false);
         library.setVisibility(View.VISIBLE);
-        List<AppCategoryGroup> groups = new ArrayList<>();
-        for (AppCategory category : AppCategory.values()) {
-            groups.add(new AppCategoryGroup(category, List.of()));
-        }
-        library.onCategoriesUpdated(groups);
         AppInfo app = new AppInfo();
-        app.title = "Recent app";
+        app.title = "Suggested app";
         app.user = Process.myUserHandle();
         app.componentName = new ComponentName("test.app", "test.app.Main");
         app.intent = new Intent().setComponent(app.componentName);
         app.bitmap = BitmapInfo.fromBitmap(Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888));
-        library.onRecentAppsUpdated(List.of(app));
+        List<AppCategoryGroup> groups = new ArrayList<>();
+        for (AppCategory category : AppCategory.values()) {
+            groups.add(new AppCategoryGroup(category,
+                    category == AppCategory.SUGGESTIONS ? List.of(app) : List.of()));
+        }
+        library.onCategoriesUpdated(groups);
         return library;
     }
 
     @Test
-    public void recentApps_scrollWithCategories_belowFixedSearchBar() {
+    public void suggestions_scrollWithCategories_belowFixedSearchBar() {
         AppLibraryContainerView library = createLibrary();
         try {
             library.measure(
@@ -78,7 +78,7 @@ public class AppLibraryScrollingTest {
                     View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
             library.layout(0, 0, 480, 800);
             RecyclerView grid = library.getGridView();
-            View recent = grid.findViewById(R.id.app_library_recent_apps);
+            View recent = grid.findViewById(R.id.app_library_suggestions);
             assertNotNull(recent);
             assertEquals(grid, recent.getParent());
             Rect searchBounds =
@@ -106,7 +106,7 @@ public class AppLibraryScrollingTest {
     }
 
     @Test
-    public void recentApps_takeFullRow_inTwoAndThreeColumnLayouts_andLeaveNoEmptyRow() {
+    public void suggestions_takeFullRow_inTwoAndThreeColumnLayouts_andLeaveNoEmptyRow() {
         AppLibraryContainerView library = createLibrary();
         try {
             RecyclerView grid = library.getGridView();
@@ -117,120 +117,8 @@ public class AppLibraryScrollingTest {
                 assertEquals(columns, layout.getSpanSizeLookup().getSpanSize(0));
                 assertEquals(1, layout.getSpanSizeLookup().getSpanSize(1));
             }
-            assertEquals(AppCategory.values().length + 1, adapter.getItemCount());
-            library.onRecentAppsUpdated(List.of());
             assertEquals(AppCategory.values().length, adapter.getItemCount());
-            assertEquals(1, layout.getSpanSizeLookup().getSpanSize(0));
-        } finally {
-            library.reset();
-        }
-    }
-
-    private void layoutLibrary(AppLibraryContainerView library) {
-        library.measure(
-                View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
-        library.layout(0, 0, 480, 800);
-    }
-
-    @Test
-    public void lateRecentRowInsertion_keepsFirstRowAtTop() {
-        AppLibraryContainerView library = createLibrary();
-        try {
-            library.onRecentAppsUpdated(List.of());
-            layoutLibrary(library);
-            RecyclerView grid = library.getGridView();
-            GridLayoutManager layout = (GridLayoutManager) grid.getLayoutManager();
-            assertEquals(0, layout.findFirstVisibleItemPosition());
-
-            AppInfo recent = new AppInfo();
-            recent.title = "Recent app";
-            recent.user = Process.myUserHandle();
-            recent.componentName = new ComponentName("test.app", "test.app.Main");
-            recent.intent = new Intent().setComponent(recent.componentName);
-            recent.bitmap = BitmapInfo.fromBitmap(
-                    Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888));
-            library.onRecentAppsUpdated(List.of(recent));
-            layoutLibrary(library);
-
-            View row = layout.findViewByPosition(0);
-            assertNotNull(row);
-            assertEquals(R.id.app_library_recent_apps, row.getId());
-            assertEquals(0, layout.findFirstVisibleItemPosition());
-            assertEquals(grid.getPaddingTop(),
-                    layout.getDecoratedTop(row)
-                            - ((RecyclerView.LayoutParams) row.getLayoutParams()).topMargin);
-
-            library.onRecentAppsUpdated(List.of());
-            layoutLibrary(library);
-            assertEquals(0, layout.findFirstVisibleItemPosition());
-        } finally {
-            library.reset();
-        }
-    }
-
-    @Test
-    public void lateRecentRowInsertion_doesNotResetScrolledCategories() {
-        AppLibraryContainerView library = createLibrary();
-        try {
-            library.onRecentAppsUpdated(List.of());
-            layoutLibrary(library);
-            RecyclerView grid = library.getGridView();
-            grid.scrollBy(0, 100);
-            assertTrue(grid.canScrollVertically(-1));
-
-            AppInfo recent = new AppInfo();
-            recent.title = "Recent app";
-            recent.user = Process.myUserHandle();
-            recent.componentName = new ComponentName("test.app", "test.app.Main");
-            recent.intent = new Intent().setComponent(recent.componentName);
-            recent.bitmap = BitmapInfo.fromBitmap(
-                    Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888));
-            library.onRecentAppsUpdated(List.of(recent));
-            layoutLibrary(library);
-            assertTrue(grid.canScrollVertically(-1));
-        } finally {
-            library.reset();
-        }
-    }
-
-    @Test
-    public void recentRowChanges_preserveScrolledCategoryAndPixelOffset() {
-        AppLibraryContainerView library = createLibrary();
-        try {
-            RecyclerView grid = library.getGridView();
-            GridLayoutManager layout = (GridLayoutManager) grid.getLayoutManager();
-            AppInfo recent = new AppInfo();
-            recent.title = "Recent app";
-            recent.user = Process.myUserHandle();
-            recent.componentName = new ComponentName("test.app", "test.app.Main");
-            recent.intent = new Intent().setComponent(recent.componentName);
-            recent.bitmap = BitmapInfo.fromBitmap(
-                    Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888));
-
-            for (int columns : new int[] {2, 3}) {
-                layout.setSpanCount(columns);
-                library.onRecentAppsUpdated(List.of());
-                layout.scrollToPositionWithOffset(0, 0);
-                layoutLibrary(library);
-                grid.scrollBy(0, 100);
-                int position = layout.findFirstVisibleItemPosition();
-                View category = layout.findViewByPosition(position);
-                assertNotNull(category);
-                int top = layout.getDecoratedTop(category);
-
-                library.onRecentAppsUpdated(List.of(recent));
-                layoutLibrary(library);
-                View shifted = layout.findViewByPosition(position + 1);
-                assertNotNull(shifted);
-                assertEquals(top, layout.getDecoratedTop(shifted));
-
-                library.onRecentAppsUpdated(List.of());
-                layoutLibrary(library);
-                category = layout.findViewByPosition(position);
-                assertNotNull(category);
-                assertEquals(top, layout.getDecoratedTop(category));
-            }
+            assertEquals(1, layout.getSpanSizeLookup().getSpanSize(1));
         } finally {
             library.reset();
         }

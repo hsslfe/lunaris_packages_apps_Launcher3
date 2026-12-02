@@ -607,7 +607,6 @@
     <string name="pref_app_library_background_dim_summary">Adjust the darkness behind App Library independently of wallpaper blur</string>
     <string name="pref_app_library_show_labels_title">Show app labels</string>
     <string name="pref_app_library_show_labels_summary">Show names below icons in App Library cards and categories</string>
-    <string name="app_library_recent_apps">Recently used apps</string>
     <string name="pref_app_library_single_page_title">Single Home Page Mode</string>
     <string name="pref_app_library_single_page_summary">Keep only one home screen and access App Library with one swipe</string>
 

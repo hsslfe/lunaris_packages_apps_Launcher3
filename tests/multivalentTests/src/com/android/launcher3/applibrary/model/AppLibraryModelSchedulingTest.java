@@ -67,7 +67,6 @@ public class AppLibraryModelSchedulingTest {
         AppLibraryModel model = model(false);
         try {
             model.onAppsUpdated();
-            model.refreshRecentApps();
             assertTrue(mBackground.isEmpty());
             assertTrue(model.getAllApps().isEmpty());
             model.setEnabled(true);
@@ -119,76 +118,16 @@ public class AppLibraryModelSchedulingTest {
     }
 
     @Test
-    public void recentRefreshes_haveOnlyOnePendingQuery() {
-        when(mStore.getApps()).thenReturn(new AppInfo[] {app("camera", 100)});
+    public void suggestions_useLoadedApps_withoutUsageQuery() {
+        AppInfo first = app("alpha", 100);
+        AppInfo second = app("beta", 200);
+        when(mStore.getApps()).thenReturn(new AppInfo[] {second, first});
         AppLibraryModel model = model(true);
         try {
-            mBackground.remove().run();
-            mMain.remove().run();
-            assertTrue("Closed library must not query recent apps", mBackground.isEmpty());
-            for (int i = 0; i < 100; i++) model.refreshRecentApps();
-            assertEquals(1, mBackground.size());
-            drain();
-        } finally {
-            model.destroy();
-        }
-    }
-
-    @Test
-    public void closedLibrary_appStoreUpdatesDoNotQueryRecentApps() {
-        when(mStore.getApps()).thenReturn(new AppInfo[] {app("camera", 100)});
-        AppLibraryModel model = model(true);
-        try {
-            drain();
-            model.refreshRecentApps();
-            drain();
-            model.stopRecentAppsRefresh();
-            model.onAppsUpdated();
-            mBackground.remove().run();
-            mMain.remove().run();
-            assertTrue(mBackground.isEmpty());
-        } finally {
-            model.destroy();
-        }
-    }
-
-    @Test
-    public void openingBeforeCategoriesLoad_queriesOnceAfterBuild() {
-        when(mStore.getApps()).thenReturn(new AppInfo[] {app("camera", 100)});
-        AppLibraryModel model = model(true);
-        try {
-            model.refreshRecentApps();
-            assertEquals(1, mBackground.size());
-            mBackground.remove().run();
-            mMain.remove().run();
-            assertEquals(1, mBackground.size());
-            drain();
-            model.refreshRecentApps();
-            assertTrue(mBackground.isEmpty());
-        } finally {
-            model.destroy();
-        }
-    }
-
-    @Test
-    public void rapidReopen_invalidatesOldQueryAndSchedulesExactlyOneReplacement() {
-        when(mStore.getApps()).thenReturn(new AppInfo[] {app("camera", 100)});
-        AppLibraryModel model = model(true);
-        try {
-            drain();
-            model.refreshRecentApps();
-            model.stopRecentAppsRefresh();
-            model.refreshRecentApps();
-            assertEquals(1, mBackground.size());
-            mBackground.remove().run();
-            mMain.remove().run();
-            assertEquals(1, mBackground.size());
             drain();
             assertTrue(mBackground.isEmpty());
-            model.stopRecentAppsRefresh();
-            model.refreshRecentApps();
-            assertEquals("No five-second stale-data throttle on reopen", 1, mBackground.size());
-            drain();
+            assertEquals(AppCategory.SUGGESTIONS, model.getCategoryGroups().get(0).getCategory());
+            assertEquals(List.of(first, second), model.getCategoryGroups().get(0).getApps());
         } finally {
             model.destroy();
         }
