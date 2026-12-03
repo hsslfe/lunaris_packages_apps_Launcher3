@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -54,6 +55,7 @@ public class AppLibrarySearchBar extends LinearLayout {
         mSearchInput = findViewById(R.id.app_library_search_input);
         mClearButton = findViewById(R.id.app_library_search_clear);
         mCancelButton = findViewById(R.id.app_library_search_cancel);
+        updateAppearance();
 
         if (mSearchBox != null) {
             mSearchBox.setOnClickListener(v -> {
@@ -129,6 +131,19 @@ public class AppLibrarySearchBar extends LinearLayout {
         if (mCancelButton != null) {
             mCancelButton.setOnClickListener(v -> resetSearch());
         }
+    }
+
+    void updateAppearance() {
+        AppLibraryAppearance.applySurface(mSearchBox, false, false);
+        int foreground = AppLibraryAppearance.foreground(getContext());
+        if (mSearchInput != null) {
+            mSearchInput.setTextColor(foreground);
+            mSearchInput.setHintTextColor(foreground);
+        }
+        ImageView icon = findViewById(R.id.app_library_search_icon);
+        if (icon != null) icon.setColorFilter(foreground);
+        if (mClearButton != null) mClearButton.setColorFilter(foreground);
+        // Cancel sits outside the card on the existing dark workspace scrim.
     }
 
     public void setOnSearchListener(OnSearchListener listener) {

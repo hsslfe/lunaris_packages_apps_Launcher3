@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/app_library_recent_apps"
+    android:id="@+id/app_library_suggestions"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginStart="8dp"
@@ -10,4 +10,4 @@
     android:orientation="horizontal"
     android:gravity="center"
     android:background="@drawable/app_library_card_bg"
-    android:contentDescription="@string/app_library_recent_apps" />
+    android:contentDescription="@string/app_category_suggestions" />

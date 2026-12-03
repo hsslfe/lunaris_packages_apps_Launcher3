@@ -3,7 +3,6 @@ package com.android.launcher3.applibrary.view;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
@@ -58,7 +57,7 @@ public class AppLibraryAlphabetIndexer extends View {
         float textSize = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP, 10f, getResources().getDisplayMetrics());
         mPaint.setTextSize(textSize);
-        mPaint.setColor(Color.WHITE);
+        mPaint.setColor(AppLibraryAppearance.foreground(getContext()));
     }
 
     public void setOnSectionSelectedListener(OnSectionSelectedListener listener) {
@@ -69,6 +68,17 @@ public class AppLibraryAlphabetIndexer extends View {
         cancelDrag();
         mLetterPreview = preview;
         if (preview != null) preview.setVisibility(View.INVISIBLE);
+        updateAppearance();
+    }
+
+    void updateAppearance() {
+        int foreground = AppLibraryAppearance.foreground(getContext());
+        mPaint.setColor(foreground);
+        if (mLetterPreview != null) {
+            AppLibraryAppearance.applyPreview(mLetterPreview);
+            mLetterPreview.setTextColor(foreground);
+        }
+        invalidate();
     }
 
     @Override
