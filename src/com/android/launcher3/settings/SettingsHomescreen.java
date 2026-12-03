@@ -35,6 +35,9 @@ import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceScreen;
+import androidx.preference.ListPreference;
+import com.android.launcher3.settings.preferences.CustomSeekBarPreference;
+import com.android.launcher3.util.AppLaunchAnimationSettings;
 import androidx.preference.SwitchPreferenceCompat;
 
 import com.android.launcher3.LauncherAppState;
@@ -232,6 +235,8 @@ public class SettingsHomescreen extends ComposeSettingsActivity
                 });
             }
 
+            setupAnimationLab(screen);
+
             Preference clearHomeScreenPref = screen.findPreference(KEY_CLEAR_HOME_SCREEN);
             if (clearHomeScreenPref != null) {
                 clearHomeScreenPref.setOnPreferenceClickListener(pref -> {
@@ -267,6 +272,83 @@ public class SettingsHomescreen extends ComposeSettingsActivity
 
             getPreferenceManager().getSharedPreferences()
                     .registerOnSharedPreferenceChangeListener(this);
+        }
+
+        private static final String LAB = AppLaunchAnimationSettings.PREFIX;
+
+        private void setupAnimationLab(PreferenceScreen screen) {
+            updateAnimationLabVisibility();
+            for (String direction : new String[] {"open", "close"}) {
+                ListPreference preset = screen.findPreference(LAB + direction + "_preset");
+                ListPreference curve = screen.findPreference(LAB + direction + "_curve");
+                if (preset != null) preset.setOnPreferenceChangeListener((pref, value) -> {
+                    updateAnimationLabProfile(direction, String.valueOf(value),
+                            curve == null ? "stock" : curve.getValue());
+                    return true;
+                });
+                if (curve != null) curve.setOnPreferenceChangeListener((pref, value) -> {
+                    updateAnimationLabProfile(direction, preset == null ? "stock" : preset.getValue(),
+                            String.valueOf(value));
+                    return true;
+                });
+                Preference reset = screen.findPreference(LAB + direction + "_reset");
+                if (reset != null) reset.setOnPreferenceClickListener(pref -> {
+                    resetAnimationLabProfile(direction);
+                    return true;
+                });
+            }
+            Preference reset = screen.findPreference(LAB + "reset");
+            if (reset != null) reset.setOnPreferenceClickListener(pref -> {
+                resetAnimationLabProfile("open");
+                resetAnimationLabProfile("close");
+                SwitchPreferenceCompat master = screen.findPreference(LAB + "enabled");
+                if (master != null) master.setChecked(false);
+                return true;
+            });
+        }
+
+        private void updateAnimationLabVisibility() {
+            Preference lab = findPreference(LAB + "screen");
+            if (lab != null) lab.setEnabled(!LauncherPrefs.COS_APP_ANIMATIONS.get(requireContext()));
+            for (String direction : new String[] {"open", "close"}) {
+                ListPreference preset = findPreference(LAB + direction + "_preset");
+                ListPreference curve = findPreference(LAB + direction + "_curve");
+                if (preset != null && curve != null) {
+                    updateAnimationLabProfile(direction, preset.getValue(), curve.getValue());
+                }
+            }
+        }
+
+        private void updateAnimationLabProfile(String direction, String preset, String curve) {
+            Preference custom = findPreference(LAB + direction + "_custom");
+            if (custom != null) custom.setVisible("custom".equals(preset));
+            for (String coordinate : new String[] {"x1", "y1", "x2", "y2"}) {
+                Preference pref = findPreference(LAB + direction + "_" + coordinate);
+                if (pref != null) pref.setVisible("bezier".equals(curve));
+            }
+            if ("open".equals(direction)) {
+                for (String physics : new String[] {"stiffness", "damping", "velocity"}) {
+                    Preference pref = findPreference(LAB + direction + "_" + physics);
+                    if (pref != null) pref.setVisible("spring".equals(curve));
+                }
+            }
+        }
+
+        private void resetAnimationLabProfile(String direction) {
+            PreferenceCategory custom = findPreference(LAB + direction + "_custom");
+            if (custom != null) {
+                for (int i = 0; i < custom.getPreferenceCount(); i++) {
+                    Preference pref = custom.getPreference(i);
+                    if (pref instanceof CustomSeekBarPreference slider && slider.hasDefaultValue()) {
+                        slider.commitValue(slider.getDefaultValue());
+                    } else if (pref instanceof ListPreference list) {
+                        list.setValue("stock");
+                    }
+                }
+            }
+            ListPreference preset = findPreference(LAB + direction + "_preset");
+            if (preset != null) preset.setValue("stock");
+            updateAnimationLabVisibility();
         }
 
         private void updateAppLibraryVisibility() {
@@ -543,6 +625,9 @@ public class SettingsHomescreen extends ComposeSettingsActivity
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+            if (LauncherPrefs.COS_APP_ANIMATIONS.getSharedPrefKey().equals(key)) {
+                updateAnimationLabVisibility();
+            }
             if (LauncherPrefs.APP_LIBRARY_ENABLED.getSharedPrefKey().equals(key))
                 updateAppLibraryVisibility();
             if (key == null || key.startsWith("pref_smartspace")

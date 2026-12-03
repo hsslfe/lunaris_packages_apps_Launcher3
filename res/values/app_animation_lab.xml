@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_animation_lab_title">App Launch Animation Lab</string>
+    <string name="app_animation_lab_summary">Customize standard app opening and return-to-home animations. Not used by ColorOS.</string>
+    <string name="app_animation_enable">Enable custom app animations</string>
+    <string name="app_animation_open_title">App opening</string>
+    <string name="app_animation_close_title">App closing</string>
+    <string name="app_animation_preset">Animation preset</string>
+    <string name="app_animation_custom">Custom values</string>
+    <string name="app_animation_curve">Opening motion curve</string>
+    <string name="app_animation_close_curve">Home reveal motion curve</string>
+    <string name="app_animation_reset_profile">Reset this profile</string>
+    <string name="app_animation_reset_all">Reset all animation settings</string>
+    <string name="app_animation_duration">Duration</string>
+    <string name="app_animation_stiffness">Spring stiffness</string>
+    <string name="app_animation_damping">Spring damping</string>
+    <string name="app_animation_velocity">Initial velocity</string>
+    <string name="app_animation_morph">Icon morph timing</string>
+    <string name="app_animation_radius">Extra rounding during transition</string>
+    <string name="app_animation_scale">Home screen scale</string>
+    <string name="app_animation_alpha">Home screen opacity</string>
+    <string name="app_animation_delay">Home reveal delay</string>
+    <string name="app_animation_bounce">Bounce strength</string>
+    <string name="app_animation_x1">Bézier X1</string>
+    <string name="app_animation_y1">Bézier Y1</string>
+    <string name="app_animation_x2">Bézier X2</string>
+    <string name="app_animation_y2">Bézier Y2</string>
+    <string-array name="app_animation_presets_entries">
+        <item>Stock</item>
+        <item>Fluid</item>
+        <item>Relaxed</item>
+        <item>Snappy</item>
+        <item>Bouncy</item>
+        <item>Custom</item>
+    </string-array>
+    <string-array name="app_animation_presets_values" translatable="false">
+        <item>stock</item>
+        <item>fluid</item>
+        <item>relaxed</item>
+        <item>snappy</item>
+        <item>bouncy</item>
+        <item>custom</item>
+    </string-array>
+    <string-array name="app_animation_curves_entries">
+        <item>Stock</item>
+        <item>Emphasized</item>
+        <item>Ease out</item>
+        <item>Ease in-out</item>
+        <item>Linear</item>
+        <item>Spring</item>
+        <item>Custom Bézier</item>
+    </string-array>
+    <string-array name="app_animation_curves_values" translatable="false">
+        <item>stock</item>
+        <item>emphasized</item>
+        <item>out</item>
+        <item>ease</item>
+        <item>linear</item>
+        <item>spring</item>
+        <item>bezier</item>
+    </string-array>
+</resources>
