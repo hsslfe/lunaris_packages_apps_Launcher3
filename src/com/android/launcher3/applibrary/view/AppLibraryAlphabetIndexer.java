@@ -73,6 +73,7 @@ public class AppLibraryAlphabetIndexer extends View {
 
     void updateAppearance() {
         int foreground = AppLibraryAppearance.foreground(getContext());
+        AppLibraryAppearance.applySurface(this, false, false);
         mPaint.setColor(foreground);
         if (mLetterPreview != null) {
             AppLibraryAppearance.applyPreview(mLetterPreview);
@@ -84,7 +85,7 @@ public class AppLibraryAlphabetIndexer extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        int height = getHeight();
+        int height = getHeight() - getPaddingTop() - getPaddingBottom();
         int width = getWidth();
         if (height <= 0 || width <= 0) {
             return;
@@ -99,7 +100,7 @@ public class AppLibraryAlphabetIndexer extends View {
         float baseLineOffset = (itemHeight - fontHeight) / 2f - fontMetrics.ascent;
 
         for (int i = 0; i < count; i++) {
-            float yPos = i * itemHeight + baseLineOffset;
+            float yPos = getPaddingTop() + i * itemHeight + baseLineOffset;
             mPaint.setAlpha(mDragging && i != mLastSelectedIndex ? 170 : 255);
             canvas.drawText(ALPHABET[i], xPos, yPos, mPaint);
         }
@@ -156,9 +157,10 @@ public class AppLibraryAlphabetIndexer extends View {
     }
 
     private void selectAt(float y) {
-        if (getHeight() <= 0) return;
+        int contentHeight = getHeight() - getPaddingTop() - getPaddingBottom();
+        if (contentHeight <= 0) return;
         int index = Math.max(0, Math.min(ALPHABET.length - 1,
-                (int) (y * ALPHABET.length / getHeight())));
+                (int) ((y - getPaddingTop()) * ALPHABET.length / contentHeight)));
         if (index == mLastSelectedIndex) return;
         mLastSelectedIndex = index;
         updatePreview(index);
@@ -169,10 +171,15 @@ public class AppLibraryAlphabetIndexer extends View {
     private void updatePreview(int index) {
         if (mLetterPreview == null || !(getParent() instanceof View parent)) return;
         boolean showing = mLetterPreview.getVisibility() == View.VISIBLE;
-        float center = getTop() + (index + 0.5f) * getHeight() / ALPHABET.length;
+        int contentHeight = getHeight() - getPaddingTop() - getPaddingBottom();
+        float center = getTop() + getPaddingTop()
+                + (index + 0.5f) * contentHeight / ALPHABET.length;
         float y = center - mLetterPreview.getHeight() / 2f;
-        mLetterPreview.setTranslationY(Math.max(0f, Math.min(y,
-                parent.getHeight() - mLetterPreview.getHeight())));
+        float minY = parent.getPaddingTop();
+        float maxY = Math.max(minY, parent.getHeight() - parent.getPaddingBottom()
+                - mLetterPreview.getHeight());
+        mLetterPreview.setTranslationY(Math.max(minY, Math.min(y, maxY))
+                - mLetterPreview.getTop());
         mLetterPreview.setText(ALPHABET[index]);
         if (!showing) {
             mLetterPreview.animate().cancel();

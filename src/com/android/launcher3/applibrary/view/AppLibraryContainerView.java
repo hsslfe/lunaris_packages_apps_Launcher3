@@ -525,6 +525,16 @@ public class AppLibraryContainerView extends FrameLayout
                 && mSearchBar.getEditText() != null
                 && mSearchBar.getEditText().getText().toString().trim().isEmpty();
         mAlphabetIndexer.setVisibility(show ? View.VISIBLE : View.GONE);
+        // Reserve the compact rail and its gap only while alphabetical browsing is active.
+        if (mSearchResultsView != null
+                && mSearchResultsView.getLayoutParams() instanceof FrameLayout.LayoutParams lp) {
+            int margin = show ? mAlphabetIndexer.getLayoutParams().width
+                    + Utilities.dpToPx(12, getContext()) : 0;
+            if (lp.getMarginEnd() != margin) {
+                lp.setMarginEnd(margin);
+                mSearchResultsView.setLayoutParams(lp);
+            }
+        }
     }
 
     @Override

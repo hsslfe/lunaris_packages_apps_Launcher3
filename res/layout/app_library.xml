@@ -104,14 +104,19 @@
             <FrameLayout
                 android:id="@+id/app_library_search_list_motion"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:layout_height="match_parent"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="12dp">
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/app_library_search_results_view"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:layout_marginEnd="36dp"
                     android:paddingStart="8dp"
-                    android:paddingEnd="24dp"
+                    android:paddingEnd="8dp"
+                    android:clipToOutline="true"
                     android:paddingBottom="24dp"
                     android:clipToPadding="false"
                     android:background="@drawable/app_library_search_list_bg"
@@ -120,12 +125,14 @@
 
                 <com.android.launcher3.applibrary.view.AppLibraryAlphabetIndexer
                     android:id="@+id/app_library_alphabet_indexer"
-                    android:layout_width="20dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:layout_gravity="end|center_vertical"
-                    android:layout_marginTop="8dp"
-                    android:layout_marginBottom="24dp"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:background="@drawable/app_library_alphabet_rail_bg"
                     android:visibility="gone" />
 
                 <TextView
@@ -133,7 +140,7 @@
                     android:layout_width="54dp"
                     android:layout_height="54dp"
                     android:layout_gravity="top|end"
-                    android:layout_marginEnd="42dp"
+                    android:layout_marginEnd="48dp"
                     android:background="@drawable/app_library_alphabet_bubble"
                     android:elevation="4dp"
                     android:gravity="center"
