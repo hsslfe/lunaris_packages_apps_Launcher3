@@ -6,6 +6,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
@@ -39,6 +40,7 @@ import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.util.SpringEdgeEffectFactory;
 import com.android.launcher3.views.ActivityContext;
 
+import java.util.Collections;
 import java.util.List;
 
 public class AppLibraryContainerView extends FrameLayout
@@ -77,6 +79,14 @@ public class AppLibraryContainerView extends FrameLayout
     private AppLibraryAdapter mCategoryAdapter;
     private AppLibrarySearchAdapter mSearchAdapter;
     private AppLibraryModel mModel;
+    private SharedPreferences mPinnedPrefs;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mPinnedAppsListener =
+            (prefs, key) -> {
+                if (key == null || "pref_pinned_apps_enabled".equals(key)
+                        || "pref_pinned_apps_list".equals(key)) {
+                    if (mModel != null) refreshPinnedSuggestions(mModel.getCategoryGroups());
+                }
+            };
     private final ActivityContext mActivityContext;
     private final Rect mInsets = new Rect();
     private ValueAnimator mBlurAnimator;
@@ -224,8 +234,29 @@ public class AppLibraryContainerView extends FrameLayout
 
     private void updateSurfaceAppearance() {
         if (mSearchBar != null) mSearchBar.updateAppearance();
-        AppLibraryAppearance.applySurface(mSearchResultsView, false, false);
+        AppLibraryAppearance.applyListSurface(mSearchResultsView);
+        // Keep the full outline visible instead of placing it on the screen's edges.
+        boolean neutral = !AppLibraryAppearance.usesMonet(getContext());
+        int inset = neutral ? Utilities.dpToPx(16, getContext()) : 0;
+        if (mSearchResultsView != null
+                && mSearchResultsView.getLayoutParams() instanceof FrameLayout.LayoutParams lp
+                && (lp.getMarginStart() != inset || lp.getMarginEnd() != inset)) {
+            lp.setMarginStart(inset);
+            lp.setMarginEnd(inset);
+            mSearchResultsView.setLayoutParams(lp);
+        }
+        updateListOverlayMargin(mAlphabetIndexer, 4, inset);
+        updateListOverlayMargin(findViewById(R.id.app_library_alphabet_preview), 42, inset);
         if (mAlphabetIndexer != null) mAlphabetIndexer.updateAppearance();
+    }
+
+    private void updateListOverlayMargin(View view, int baseDp, int inset) {
+        if (view == null || !(view.getLayoutParams() instanceof FrameLayout.LayoutParams lp)) return;
+        int margin = Utilities.dpToPx(baseDp, getContext()) + inset;
+        if (lp.getMarginEnd() != margin) {
+            lp.setMarginEnd(margin);
+            view.setLayoutParams(lp);
+        }
     }
 
     @Override
@@ -359,10 +390,18 @@ public class AppLibraryContainerView extends FrameLayout
 
     @Override
     public void onCategoriesUpdated(List<AppCategoryGroup> groups) {
-        if (mCategoryAdapter != null) {
-            mCategoryAdapter.setGroups(groups);
-        }
+        refreshPinnedSuggestions(groups);
         if (mExpandedSheet != null) mExpandedSheet.onCategoriesUpdated(groups);
+    }
+
+    private void refreshPinnedSuggestions(List<AppCategoryGroup> groups) {
+        if (mCategoryAdapter == null || groups == null) return;
+        SharedPreferences prefs = mPinnedPrefs != null
+                ? mPinnedPrefs : LauncherPrefs.getPrefs(getContext());
+        mCategoryAdapter.setGroups(mModel == null ? groups
+                : AppLibraryModel.withPinnedSuggestions(groups, mModel.getAllApps(),
+                        prefs.getBoolean("pref_pinned_apps_enabled", false),
+                        prefs.getStringSet("pref_pinned_apps_list", Collections.emptySet())));
     }
 
     private boolean isLibraryFullyOpen() {
@@ -410,6 +449,9 @@ public class AppLibraryContainerView extends FrameLayout
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         ThemeManager.INSTANCE.get(getContext()).addChangeListener(this);
+        mPinnedPrefs = LauncherPrefs.getPrefs(getContext());
+        mPinnedPrefs.registerOnSharedPreferenceChangeListener(mPinnedAppsListener);
+        if (mModel != null) refreshPinnedSuggestions(mModel.getCategoryGroups());
         LauncherPrefs.get(getContext()).addListener(this, LauncherPrefs.APP_LIBRARY_SHOW_LABELS,
                 LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION, LauncherPrefs.APP_LIBRARY_ENABLED,
                 LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM, LauncherPrefs.APP_LIBRARY_USE_MONET);
@@ -423,6 +465,10 @@ public class AppLibraryContainerView extends FrameLayout
     @Override
     protected void onDetachedFromWindow() {
         reset();
+        if (mPinnedPrefs != null) {
+            mPinnedPrefs.unregisterOnSharedPreferenceChangeListener(mPinnedAppsListener);
+            mPinnedPrefs = null;
+        }
         removeCallbacks(mRefreshIcons);
         ThemeManager.INSTANCE.get(getContext()).removeChangeListener(this);
         LauncherPrefs.get(getContext()).removeListener(this,

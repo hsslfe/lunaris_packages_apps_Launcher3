@@ -316,6 +316,8 @@ public class AppLibraryAppearanceTest {
                     assertEquals(surface, ((GradientDrawable) view.getBackground())
                             .getColor().getDefaultColor());
                 }
+                assertTrue(library.getSearchResultsView().getClipToOutline());
+                assertNotNull(library.getSearchResultsView().getForeground());
                 View expanded = library.findViewById(R.id.expanded_sheet_card);
                 assertEquals(ColorUtils.setAlphaComponent(base, dark ? 217 : 242),
                         ((GradientDrawable) expanded.getBackground()).getColor().getDefaultColor());

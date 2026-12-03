@@ -47,10 +47,37 @@ final class AppLibraryAppearance {
         Context context = view.getContext();
         GradientDrawable drawable = (GradientDrawable) view.getBackground().mutate();
         drawable.setColor(surface(context, cluster, expanded));
+        applyOutline(drawable, context);
+    }
+
+    private static void applyOutline(GradientDrawable drawable, Context context) {
         boolean monet = usesMonet(context);
-        int stroke = Utilities.isDarkTheme(context) ? 0x33ffffff : 0x26000000;
         drawable.setStroke(monet ? 0 : Math.max(1, Utilities.dpToPx(1, context)),
-                monet ? Color.TRANSPARENT : stroke);
+                monet ? Color.TRANSPARENT : outlineColor(context));
+    }
+
+    static int outlineColor(Context context) {
+        return Utilities.isDarkTheme(context) ? 0x33ffffff : 0x26000000;
+    }
+
+    static void applyListSurface(View view) {
+        if (view == null || !(view.getBackground() instanceof GradientDrawable)) return;
+        Context context = view.getContext();
+        GradientDrawable background = (GradientDrawable) view.getBackground().mutate();
+        background.setColor(surface(context, false, false));
+        // The scrolling content must not cover the border. Draw one stroke above it.
+        background.setStroke(0, Color.TRANSPARENT);
+        boolean neutral = !usesMonet(context);
+        view.setClipToOutline(neutral);
+        if (neutral) {
+            GradientDrawable outline = new GradientDrawable();
+            outline.setCornerRadius(background.getCornerRadius());
+            outline.setColor(Color.TRANSPARENT);
+            applyOutline(outline, context);
+            view.setForeground(outline);
+        } else {
+            view.setForeground(null);
+        }
     }
 
     static void applyPreview(View view) {
@@ -60,5 +87,6 @@ final class AppLibraryAppearance {
         drawable.setColor(usesMonet(context) ? 0xf21c2636
                 : ColorUtils.setAlphaComponent(Utilities.isDarkTheme(context)
                         ? 0xff262626 : Color.WHITE, 242));
+        applyOutline(drawable, context);
     }
 }

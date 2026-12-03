@@ -61,7 +61,7 @@ public class AppLibraryAdapter extends RecyclerView.Adapter<AppLibraryAdapter.Vi
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppCategoryGroup group = mGroups.get(position);
         if (isSuggestionsPosition(position)) {
-            bindSuggestions((LinearLayout) holder.itemView, group.getApps());
+            bindSuggestions((AppLibrarySuggestionsRow) holder.itemView, group.getApps());
         } else {
             AppCategoryCardView card = (AppCategoryCardView) holder.itemView;
             card.setOnCategoryExpandListener(mExpandListener);
@@ -69,8 +69,9 @@ public class AppLibraryAdapter extends RecyclerView.Adapter<AppLibraryAdapter.Vi
         }
     }
 
-    private void bindSuggestions(LinearLayout row, List<AppInfo> apps) {
-        AppLibraryAppearance.applySurface(row, false, false);
+    private void bindSuggestions(AppLibrarySuggestionsRow container, List<AppInfo> apps) {
+        AppLibraryAppearance.applySurface(container, false, false);
+        LinearLayout row = container.getIconRow();
         int height = LauncherPrefs.APP_LIBRARY_SHOW_LABELS.get(row.getContext())
                 ? mActivityContext.getDeviceProfile().getAllAppsProfile().getCellHeightPx()
                 : mActivityContext.getDeviceProfile().getAllAppsProfile().getIconSizePx()
@@ -93,13 +94,16 @@ public class AppLibraryAdapter extends RecyclerView.Adapter<AppLibraryAdapter.Vi
             icon.setOnClickListener(mActivityContext.getItemOnClickListener());
             icon.setLayoutParams(new LinearLayout.LayoutParams(0, height, 1));
         }
+        container.requestLayout();
     }
 
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
         if (holder.itemView instanceof AppCategoryCardView card) {
             card.clearAppIcons();
-        } else if (holder.itemView instanceof LinearLayout row) {
+        } else if (holder.itemView instanceof AppLibrarySuggestionsRow container) {
+            LinearLayout row = container.getIconRow();
+            container.scrollTo(0, 0);
             for (int i = 0; i < row.getChildCount(); i++) {
                 ((AppLibraryIconView) row.getChildAt(i)).clearAppIcon();
             }
