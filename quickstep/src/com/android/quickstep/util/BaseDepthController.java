@@ -116,6 +116,8 @@ public class BaseDepthController {
     private float mAppAnimationBlur = -1f;
     private float mAppWallpaperDepth = Float.NaN;
     @Nullable private ValueAnimator mAppWallpaperAnimator;
+    @Nullable private Animator mAppWallpaperLaunchHandoffOwner;
+    private float mAppWallpaperLaunchHandoffDepth;
     private final boolean mCosWallpaperMotion;
 
     private final LauncherPrefChangeListener mPreferenceChangeListener =
@@ -238,8 +240,41 @@ public class BaseDepthController {
         blurWorkspaceDepthTargets();
     }
 
+    /**
+     * Capture the displayed wallpaper depth before StateManager or workspace cleanup cancels
+     * the outgoing reveal. The next launch may start on a later frame, so simply coalescing
+     * writes within a single traversal is not sufficient.
+     *
+     * The hold belongs to this specific launch: cancellation before its child starts must
+     * release it, and callbacks from an older launch must not release a newer hold.
+     */
+    public void prepareAppWallpaperLaunchHandoff(Animator owner) {
+        if (mDisposed || !hasAppliedWallpaperZoom()) {
+            return;
+        }
+        mAppWallpaperLaunchHandoffDepth = getWallpaperAnimationStartDepth(mRawWallpaperDepth);
+        mAppWallpaperLaunchHandoffOwner = owner;
+        owner.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mAppWallpaperLaunchHandoffOwner == owner) {
+                    mAppWallpaperLaunchHandoffOwner = null;
+                    applyWallpaperZoom(false);
+                }
+                owner.removeListener(this);
+            }
+        });
+        // Replace any reset already queued for traversal with the held visual depth.
+        applyWallpaperZoom(false);
+    }
+
     public Animator animateAppWallpaperDepth(float from, float to, long duration,
             Interpolator interpolator) {
+        return animateAppWallpaperDepth(from, to, duration, interpolator, null);
+    }
+
+    public Animator animateAppWallpaperDepth(float from, float to, long duration,
+            Interpolator interpolator, @Nullable Animator launchOwner) {
         float startDepth = getWallpaperAnimationStartDepth(from);
         ValueAnimator animator = ValueAnimator.ofFloat(startDepth, to);
         animator.setDuration(duration);
@@ -252,10 +287,20 @@ public class BaseDepthController {
         animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {
-                float currentDepth = getWallpaperAnimationStartDepth(startDepth);
+                if (mDisposed || (mAppWallpaperLaunchHandoffOwner != null
+                        && mAppWallpaperLaunchHandoffOwner != launchOwner)) {
+                    // A delayed callback from the outgoing animation cannot steal the hold.
+                    return;
+                }
+                float currentDepth = mAppWallpaperLaunchHandoffOwner != null
+                        ? mAppWallpaperLaunchHandoffDepth
+                        : getWallpaperAnimationStartDepth(startDepth);
                 ValueAnimator previous = mAppWallpaperAnimator;
                 mAppWallpaperAnimator = animator;
                 mAppWallpaperDepth = currentDepth;
+                mAppWallpaperLaunchHandoffOwner = null;
+                // Install the new owner before cancelling the previous one. Its end callback
+                // must never expose the nominal state depth between two wallpaper animators.
                 if (previous != null && previous != animator) previous.cancel();
                 animator.setFloatValues(currentDepth, to);
                 applyWallpaperZoom(false);
@@ -325,7 +370,17 @@ public class BaseDepthController {
     }
 
     private float getWallpaperZoom() {
-        float depth = Float.isNaN(mAppWallpaperDepth) ? mRawWallpaperDepth : mAppWallpaperDepth;
+        float depth;
+        if (mAppWallpaperLaunchHandoffOwner != null) {
+            depth = mAppWallpaperLaunchHandoffDepth;
+        } else if (Float.isNaN(mAppWallpaperDepth)) {
+            depth = mRawWallpaperDepth;
+        } else {
+            // Default depth was previously the max of state and widget depth. Preserve that
+            // rule while the launch owns the wallpaper; COS keeps its independent curve.
+            depth = mCosWallpaperMotion ? mAppWallpaperDepth
+                    : Math.max(mAppWallpaperDepth, widgetDepth.getValue());
+        }
         if (mCosWallpaperMotion) {
             depth = Utilities.boundToRange(depth / Math.max(0.01f,
                     LauncherState.BACKGROUND_APP.getDepth(mLauncher)), 0f, 1f);
@@ -342,12 +397,16 @@ public class BaseDepthController {
      * Start a replacement animation at the last zoom actually sent for this window, rather
      * than the nominal depth of a launcher state that may not have finished animating.
      */
-    public float getWallpaperAnimationStartDepth(float fallback) {
+    private boolean hasAppliedWallpaperZoom() {
         View root = mActivity.getRootView();
-        if (mWallpaperZoomSuppressed || mLastWallpaperZoom < 0f || root == null
-                || mWallpaperWindowToken == null
-                || root.getWindowToken() != mWallpaperWindowToken
-                || !LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity)) {
+        return !mWallpaperZoomSuppressed && mLastWallpaperZoom >= 0f && root != null
+                && mWallpaperWindowToken != null
+                && root.getWindowToken() == mWallpaperWindowToken
+                && LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity);
+    }
+
+    public float getWallpaperAnimationStartDepth(float fallback) {
+        if (!hasAppliedWallpaperZoom()) {
             return fallback;
         }
         float depth = LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.get(mActivity)
@@ -401,6 +460,7 @@ public class BaseDepthController {
     }
 
     protected void onWallpaperWindowDetached() {
+        mAppWallpaperLaunchHandoffOwner = null;
         ValueAnimator appAnimator = mAppWallpaperAnimator;
         mAppWallpaperAnimator = null;
         mAppWallpaperDepth = Float.NaN;
