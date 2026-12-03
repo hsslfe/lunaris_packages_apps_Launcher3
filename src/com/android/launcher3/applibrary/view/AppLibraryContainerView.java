@@ -6,6 +6,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
@@ -39,6 +40,7 @@ import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.util.SpringEdgeEffectFactory;
 import com.android.launcher3.views.ActivityContext;
 
+import java.util.Collections;
 import java.util.List;
 
 public class AppLibraryContainerView extends FrameLayout
@@ -77,6 +79,14 @@ public class AppLibraryContainerView extends FrameLayout
     private AppLibraryAdapter mCategoryAdapter;
     private AppLibrarySearchAdapter mSearchAdapter;
     private AppLibraryModel mModel;
+    private SharedPreferences mPinnedPrefs;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mPinnedAppsListener =
+            (prefs, key) -> {
+                if (key == null || "pref_pinned_apps_enabled".equals(key)
+                        || "pref_pinned_apps_list".equals(key)) {
+                    if (mModel != null) refreshPinnedSuggestions(mModel.getCategoryGroups());
+                }
+            };
     private final ActivityContext mActivityContext;
     private final Rect mInsets = new Rect();
     private ValueAnimator mBlurAnimator;
@@ -359,10 +369,18 @@ public class AppLibraryContainerView extends FrameLayout
 
     @Override
     public void onCategoriesUpdated(List<AppCategoryGroup> groups) {
-        if (mCategoryAdapter != null) {
-            mCategoryAdapter.setGroups(groups);
-        }
+        refreshPinnedSuggestions(groups);
         if (mExpandedSheet != null) mExpandedSheet.onCategoriesUpdated(groups);
+    }
+
+    private void refreshPinnedSuggestions(List<AppCategoryGroup> groups) {
+        if (mCategoryAdapter == null || groups == null) return;
+        SharedPreferences prefs = mPinnedPrefs != null
+                ? mPinnedPrefs : LauncherPrefs.getPrefs(getContext());
+        mCategoryAdapter.setGroups(mModel == null ? groups
+                : AppLibraryModel.withPinnedSuggestions(groups, mModel.getAllApps(),
+                        prefs.getBoolean("pref_pinned_apps_enabled", false),
+                        prefs.getStringSet("pref_pinned_apps_list", Collections.emptySet())));
     }
 
     private boolean isLibraryFullyOpen() {
@@ -410,6 +428,9 @@ public class AppLibraryContainerView extends FrameLayout
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         ThemeManager.INSTANCE.get(getContext()).addChangeListener(this);
+        mPinnedPrefs = LauncherPrefs.getPrefs(getContext());
+        mPinnedPrefs.registerOnSharedPreferenceChangeListener(mPinnedAppsListener);
+        if (mModel != null) refreshPinnedSuggestions(mModel.getCategoryGroups());
         LauncherPrefs.get(getContext()).addListener(this, LauncherPrefs.APP_LIBRARY_SHOW_LABELS,
                 LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION, LauncherPrefs.APP_LIBRARY_ENABLED,
                 LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM, LauncherPrefs.APP_LIBRARY_USE_MONET);
@@ -423,6 +444,10 @@ public class AppLibraryContainerView extends FrameLayout
     @Override
     protected void onDetachedFromWindow() {
         reset();
+        if (mPinnedPrefs != null) {
+            mPinnedPrefs.unregisterOnSharedPreferenceChangeListener(mPinnedAppsListener);
+            mPinnedPrefs = null;
+        }
         removeCallbacks(mRefreshIcons);
         ThemeManager.INSTANCE.get(getContext()).removeChangeListener(this);
         LauncherPrefs.get(getContext()).removeListener(this,
@@ -500,6 +525,16 @@ public class AppLibraryContainerView extends FrameLayout
                 && mSearchBar.getEditText() != null
                 && mSearchBar.getEditText().getText().toString().trim().isEmpty();
         mAlphabetIndexer.setVisibility(show ? View.VISIBLE : View.GONE);
+        // Reserve the compact rail and its gap only while alphabetical browsing is active.
+        if (mSearchResultsView != null
+                && mSearchResultsView.getLayoutParams() instanceof FrameLayout.LayoutParams lp) {
+            int margin = show ? mAlphabetIndexer.getLayoutParams().width
+                    + Utilities.dpToPx(12, getContext()) : 0;
+            if (lp.getMarginEnd() != margin) {
+                lp.setMarginEnd(margin);
+                mSearchResultsView.setLayoutParams(lp);
+            }
+        }
     }
 
     @Override

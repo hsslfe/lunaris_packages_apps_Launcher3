@@ -47,10 +47,9 @@ final class AppLibraryAppearance {
         Context context = view.getContext();
         GradientDrawable drawable = (GradientDrawable) view.getBackground().mutate();
         drawable.setColor(surface(context, cluster, expanded));
-        boolean monet = usesMonet(context);
+        // Match the original neutral outline in both Monet and non-Monet modes.
         int stroke = Utilities.isDarkTheme(context) ? 0x33ffffff : 0x26000000;
-        drawable.setStroke(monet ? 0 : Math.max(1, Utilities.dpToPx(1, context)),
-                monet ? Color.TRANSPARENT : stroke);
+        drawable.setStroke(Math.max(1, Utilities.dpToPx(1, context)), stroke);
     }
 
     static void applyPreview(View view) {

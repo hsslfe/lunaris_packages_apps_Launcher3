@@ -24,6 +24,7 @@ import org.junit.runner.RunWith;
 
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Set;
 
 @SmallTest
 @RunWith(AndroidJUnit4.class)
@@ -131,6 +132,39 @@ public class AppLibraryModelSchedulingTest {
         } finally {
             model.destroy();
         }
+    }
+
+    @Test
+    public void pinnedSuggestions_replaceOnlyTopRow_andRestoreDefaultWhenUnavailable() {
+        AppInfo first = app("alpha", 100);
+        AppInfo second = app("beta", 200);
+        AppCategoryGroup suggestions = new AppCategoryGroup(AppCategory.SUGGESTIONS,
+                List.of(first, second));
+        AppCategoryGroup category = new AppCategoryGroup(AppCategory.SOCIAL, List.of(second));
+        List<AppCategoryGroup> groups = List.of(suggestions, category);
+        List<AppInfo> apps = List.of(first, second);
+        Set<String> pins = Set.of(second.componentName.flattenToString());
+        List<AppCategoryGroup> pinned =
+                AppLibraryModel.withPinnedSuggestions(groups, apps, true, pins);
+        assertEquals(List.of(second), pinned.get(0).getApps());
+        assertEquals(category, pinned.get(1));
+        assertEquals(groups, AppLibraryModel.withPinnedSuggestions(groups, apps, false, pins));
+        assertEquals(groups, AppLibraryModel.withPinnedSuggestions(groups, apps, true, Set.of()));
+        assertEquals(groups, AppLibraryModel.withPinnedSuggestions(groups, apps, true,
+                Set.of("missing/.Main")));
+        assertEquals(List.of(first, second), suggestions.getApps());
+    }
+
+    @Test
+    public void pinnedSuggestions_keepAllSelectedAppsWithoutFourAppLimit() {
+        List<AppInfo> apps = List.of(app("a", 0), app("b", 0), app("c", 0),
+                app("d", 0), app("e", 0));
+        Set<String> pins = new java.util.HashSet<>();
+        for (AppInfo app : apps) pins.add(app.componentName.flattenToString());
+        List<AppCategoryGroup> groups = List.of(new AppCategoryGroup(AppCategory.SUGGESTIONS,
+                apps.subList(0, 4)));
+        assertEquals(apps, AppLibraryModel.withPinnedSuggestions(groups, apps, true, pins)
+                .get(0).getApps());
     }
 
     @Test

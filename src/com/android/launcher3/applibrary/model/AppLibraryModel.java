@@ -1,6 +1,7 @@
 package com.android.launcher3.applibrary.model;
 
 import android.content.Context;
+import android.os.Process;
 import android.text.TextUtils;
 import android.util.Log;
 
@@ -16,6 +17,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 
@@ -229,6 +231,36 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
             listener.onCategoriesUpdated(mCategoryGroups);
             listener.onAllAppsUpdated(mAllAppsList);
         }
+    }
+
+    /**
+     * Replace only the existing top row; keep the category model and default suggestions intact.
+     * The pin picker lists apps for the current user and stores flattened component names.
+     */
+    public static List<AppCategoryGroup> withPinnedSuggestions(
+            List<AppCategoryGroup> groups, List<AppInfo> allApps,
+            boolean enabled, Set<String> pinnedComponents) {
+        if (!enabled || pinnedComponents == null || pinnedComponents.isEmpty()
+                || allApps == null || allApps.isEmpty()) {
+            return groups;
+        }
+        List<AppInfo> pinned = new ArrayList<>();
+        for (AppInfo app : allApps) {
+            if (app != null && app.componentName != null
+                    && Process.myUserHandle().equals(app.user)
+                    && pinnedComponents.contains(app.componentName.flattenToString())) {
+                pinned.add(app);
+            }
+        }
+        if (pinned.isEmpty()) return groups;
+        List<AppCategoryGroup> result = new ArrayList<>(groups);
+        for (int i = 0; i < result.size(); i++) {
+            if (result.get(i).getCategory() == AppCategory.SUGGESTIONS) {
+                result.set(i, new AppCategoryGroup(AppCategory.SUGGESTIONS, pinned));
+                return result;
+            }
+        }
+        return groups;
     }
 
     public List<AppCategoryGroup> getCategoryGroups() {

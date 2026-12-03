@@ -98,6 +98,18 @@ public class AppLibraryAlphabetIndexerTest {
     }
 
     @Test
+    public void paddedRail_keepsDragSelectionAlignedWithLetters() {
+        mIndexer.setPadding(0, 20, 0, 20);
+        send(MotionEvent.ACTION_DOWN, 20, 0);
+        send(MotionEvent.ACTION_MOVE, 20, 200);
+        assertEquals(List.of("J"), mSelected);
+        send(MotionEvent.ACTION_MOVE, 20, 539);
+        assertEquals(List.of("J", "#"), mSelected);
+        send(MotionEvent.ACTION_UP, 20, 539);
+        assertEquals(View.INVISIBLE, mPreview.getVisibility());
+    }
+
+    @Test
     public void cancelAndHide_clearPreviewAndRequireNewDrag() {
         send(MotionEvent.ACTION_DOWN, 20, 0);
         send(MotionEvent.ACTION_MOVE, 20, 200);
