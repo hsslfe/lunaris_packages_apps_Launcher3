@@ -234,29 +234,8 @@ public class AppLibraryContainerView extends FrameLayout
 
     private void updateSurfaceAppearance() {
         if (mSearchBar != null) mSearchBar.updateAppearance();
-        AppLibraryAppearance.applyListSurface(mSearchResultsView);
-        // Keep the full outline visible instead of placing it on the screen's edges.
-        boolean neutral = !AppLibraryAppearance.usesMonet(getContext());
-        int inset = neutral ? Utilities.dpToPx(16, getContext()) : 0;
-        if (mSearchResultsView != null
-                && mSearchResultsView.getLayoutParams() instanceof FrameLayout.LayoutParams lp
-                && (lp.getMarginStart() != inset || lp.getMarginEnd() != inset)) {
-            lp.setMarginStart(inset);
-            lp.setMarginEnd(inset);
-            mSearchResultsView.setLayoutParams(lp);
-        }
-        updateListOverlayMargin(mAlphabetIndexer, 4, inset);
-        updateListOverlayMargin(findViewById(R.id.app_library_alphabet_preview), 42, inset);
+        AppLibraryAppearance.applySurface(mSearchResultsView, false, false);
         if (mAlphabetIndexer != null) mAlphabetIndexer.updateAppearance();
-    }
-
-    private void updateListOverlayMargin(View view, int baseDp, int inset) {
-        if (view == null || !(view.getLayoutParams() instanceof FrameLayout.LayoutParams lp)) return;
-        int margin = Utilities.dpToPx(baseDp, getContext()) + inset;
-        if (lp.getMarginEnd() != margin) {
-            lp.setMarginEnd(margin);
-            view.setLayoutParams(lp);
-        }
     }
 
     @Override

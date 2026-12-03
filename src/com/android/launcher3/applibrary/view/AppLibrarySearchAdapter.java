@@ -214,10 +214,9 @@ public class AppLibrarySearchAdapter extends RecyclerView.Adapter<RecyclerView.V
             View divider = itemView.findViewById(R.id.app_divider);
             if (AppLibraryAppearance.usesMonet(context)) {
                 divider.setBackgroundResource(R.color.materialColorOutlineVariant);
-                divider.setAlpha(0.6f);
             } else {
-                divider.setBackgroundColor(AppLibraryAppearance.outlineColor(context));
-                divider.setAlpha(1f);
+                divider.setBackgroundColor(android.graphics.Color.BLACK == foreground
+                        ? 0x33000000 : 0x55ffffff);
             }
         }
     }
