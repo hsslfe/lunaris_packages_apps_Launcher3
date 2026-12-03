@@ -145,7 +145,8 @@ public final class CosWorkspaceRevealAnim {
                 launcher.getWorkspace().setPivotToScaleWithSelf(hotseat);
                 if (blur) {
                     depth.pauseBlursOnWindows(true);
-                    depth.stateDepth.setValue(BACKGROUND_APP.getDepth(launcher));
+                    depth.stateDepth.setValue(depth.getWallpaperAnimationStartDepth(
+                            BACKGROUND_APP.getDepth(launcher)));
                 }
                 if (contentBlur) depth.setAppAnimationBlur(blurRadius);
                 launcher.addEventCallback(EVENT_DESTROYED, destroyCallback);
