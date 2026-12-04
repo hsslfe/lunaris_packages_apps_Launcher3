@@ -2091,6 +2091,11 @@ public abstract class AbsSwipeUpHandler<
                                 == WindowConfiguration.ACTIVITY_TYPE_STANDARD
                         && runningTaskTarget.windowConfiguration.getWindowingMode()
                                 == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
+                    // Recents thumbnails are Launcher views, independent of the app leashes.
+                    // Finish any pending detach before the shrinking window exposes them.
+                    if (mAnimationFactory.hasRecentsEverAttachedToAppWindow()) {
+                        maybeUpdateRecentsAttachedState(false /* animate */);
+                    }
                     mRemoteTargetHandles[0].getTransformParams()
                             .hideUnrelatedFullscreenAppsForHome();
                 }
