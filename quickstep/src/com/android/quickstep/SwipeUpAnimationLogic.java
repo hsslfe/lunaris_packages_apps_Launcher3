@@ -47,6 +47,7 @@ import com.android.quickstep.util.AnimatorControllerWithResistance;
 import com.android.quickstep.util.RectFSpringAnim;
 import com.android.quickstep.util.RectFSpringAnim.DefaultSpringConfig;
 import com.android.quickstep.util.RectFSpringAnim.IconSpringConfig;
+import com.android.launcher3.util.AppLaunchAnimationSettings;
 import com.android.quickstep.util.RectFSpringAnim.CosSpringConfig;
 import com.android.quickstep.cos.CosAppAnimation;
 import com.android.quickstep.cos.CosHomeSnapshot;
@@ -411,7 +412,9 @@ public abstract class SwipeUpAnimationLogic implements
                 : cos
                 ? new RectFSpringAnim(new CosSpringConfig(mContext, mDp, startRect, targetRect))
                 : homeAnimationFactory.shouldUseIconCloseAnimation()
-                ? new RectFSpringAnim(new IconSpringConfig(mContext, mDp, startRect, targetRect))
+                ? new RectFSpringAnim(new IconSpringConfig(mContext, mDp, startRect, targetRect,
+                        !CosAppAnimation.isEnabled(mContext)
+                                ? AppLaunchAnimationSettings.read(mContext, false) : null))
                 : new RectFSpringAnim(useTaskbarHotseatParams
                         ? new TaskbarHotseatSpringConfig(mContext, startRect, targetRect)
                         : homeAnimationFactory.isWidget()
@@ -426,6 +429,7 @@ public abstract class SwipeUpAnimationLogic implements
                 transformParams,
                 taskViewSimulator,
                 invariantStartRect);
+        runner.mLabSettings = anim.getLabSettings();
         anim.addAnimatorListener(runner);
         anim.addOnUpdateListener(runner);
         if (cos) mCosHomeAnimationRunner = runner;
@@ -437,6 +441,7 @@ public abstract class SwipeUpAnimationLogic implements
 
         private static final String TAG = "SpringAnimationRunner";
 
+        AppLaunchAnimationSettings mLabSettings;
         final Rect mCropRect = new Rect();
         final Matrix mMatrix = new Matrix();
 
@@ -508,6 +513,10 @@ public abstract class SwipeUpAnimationLogic implements
         @Override
         public void onUpdate(RectF currentRect, float progress) {
             float cornerRadius = Utilities.mapRange(progress, mStartRadius, mEndRadius);
+            if (mLabSettings != null) {
+                cornerRadius = mLabSettings.radius(cornerRadius, progress,
+                        mContext.getResources().getDisplayMetrics().density);
+            }
             float alpha = mAnimationFactory.getWindowAlpha(progress);
             mHomeCurrentRect.set(currentRect);
             mSnapshotRadius = cornerRadius;

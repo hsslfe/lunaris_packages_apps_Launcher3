@@ -148,6 +148,7 @@ public class RectFSpringAnim extends ReleaseCheck {
     protected final float mRectStiffness;
     private final float mRectDamping;
     private final boolean mUseIconSpringConfig;
+    private final com.android.launcher3.util.AppLaunchAnimationSettings mLabSettings;
     private final boolean mUseConfiguredSpring;
     private final boolean mCos;
     private final boolean mQsb;
@@ -175,6 +176,7 @@ public class RectFSpringAnim extends ReleaseCheck {
         mRectStiffness = config.rectStiffness;
         mRectDamping = config.rectDamping;
         mUseIconSpringConfig = config instanceof IconSpringConfig;
+        mLabSettings = config instanceof IconSpringConfig icon ? icon.lab : null;
         mCos = config instanceof CosSpringConfig;
         mQsb = config instanceof QsbSpringConfig;
         mFrameUpdate = mCos ? this::dispatchFrameUpdate : null;
@@ -182,6 +184,18 @@ public class RectFSpringAnim extends ReleaseCheck {
                 || config instanceof WidgetSpringConfig;
 
         mCurrentY = getTrackedYFromRect(mStartRect);
+    }
+
+    public com.android.launcher3.util.AppLaunchAnimationSettings getLabSettings() {
+        return mLabSettings;
+    }
+
+    public float getIconMorphProgress(float progress) {
+        return mLabSettings == null ? progress : mLabSettings.closeMorphProgress(progress);
+    }
+
+    public float getIconShapeProgress(float threshold) {
+        return mLabSettings == null ? threshold : mLabSettings.closeShapeProgress(threshold);
     }
 
     public RectF getTargetRect() {
@@ -323,6 +337,10 @@ public class RectFSpringAnim extends ReleaseCheck {
         float durationScale = mUseIconSpringConfig ? OosAppCloseAnimation.DURATION_SCALE : 1f;
         xVelocityPxPerS /= durationScale;
         yVelocityPxPerS /= durationScale;
+        if (mLabSettings != null) {
+            xVelocityPxPerS *= mLabSettings.velocity;
+            yVelocityPxPerS *= mLabSettings.velocity;
+        }
 
         if (mCos) {
             if ((endX - startX) * xVelocityPxPerS < 0) xVelocityPxPerS *= 0.25f;
@@ -359,6 +377,7 @@ public class RectFSpringAnim extends ReleaseCheck {
                         .addEndListener(onYEndListener);
 
         float scaleVelocity = velocityPxPerMs.y * minVisibleChange / durationScale;
+        if (mLabSettings != null) scaleVelocity *= mLabSettings.velocity;
         if (mCos) {
             float span = Math.max(1f, mStartRect.width() - mTargetRect.width());
             float flight = 2.8f * context.getResources().getDisplayMetrics().widthPixels / span;
@@ -691,10 +710,18 @@ public class RectFSpringAnim extends ReleaseCheck {
     }
 
     public static final class IconSpringConfig extends DefaultSpringConfig {
+        private final com.android.launcher3.util.AppLaunchAnimationSettings lab;
 
         public IconSpringConfig(Context context, DeviceProfile deviceProfile,
                 RectF startRect, RectF targetRect) {
+            this(context, deviceProfile, startRect, targetRect, null);
+        }
+
+        public IconSpringConfig(Context context, DeviceProfile deviceProfile,
+                RectF startRect, RectF targetRect,
+                com.android.launcher3.util.AppLaunchAnimationSettings lab) {
             super(context, deviceProfile, startRect, targetRect);
+            this.lab = lab;
             tracking = TRACKING_CENTER;
             float stiffnessScale = 1f / (OosAppCloseAnimation.DURATION_SCALE
                     * OosAppCloseAnimation.DURATION_SCALE);
@@ -704,6 +731,11 @@ public class RectFSpringAnim extends ReleaseCheck {
             dampingX = 0.9f;
             dampingY = 0.9f;
             rectDamping = 0.9f;
+            if (lab != null) {
+                stiffnessX = lab.springStiffness() * .85f;
+                stiffnessY = rectStiffness = lab.springStiffness();
+                dampingX = dampingY = rectDamping = lab.springDamping();
+            }
         }
     }
 

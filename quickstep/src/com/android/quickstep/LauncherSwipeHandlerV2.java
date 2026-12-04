@@ -300,7 +300,8 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
                     return 1f - t * t * (3f - 2f * t);
                 }
                 return shouldUseIconCloseAnimation()
-                        ? OosAppCloseAnimation.getWindowAlpha(progress)
+                        ? OosAppCloseAnimation.getWindowAlpha(mSiblingAnimation == null
+                                ? progress : mSiblingAnimation.getIconMorphProgress(progress))
                         : super.getWindowAlpha(progress);
             }
 
@@ -316,10 +317,14 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
                 boolean useIconCloseAnimation = shouldUseIconCloseAnimation();
                 boolean cos = mSiblingAnimation != null && mSiblingAnimation.isCos();
                 float iconAlpha = cos ? mSiblingAnimation.getCosFadeProgress() : useIconCloseAnimation
-                        ? OosAppCloseAnimation.getIconAlpha(progress)
+                        ? OosAppCloseAnimation.getIconAlpha(mSiblingAnimation == null
+                                ? progress : mSiblingAnimation.getIconMorphProgress(progress))
                         : Interpolators.clampToProgress(progress, 0f, windowAlphaThreshold);
                 float shapeProgressStart = cos ? 0f : isQsb() ? 0.5f : useIconCloseAnimation
-                        ? OosAppCloseAnimation.SHAPE_PROGRESS_START : windowAlphaThreshold;
+                        ? (mSiblingAnimation == null ? OosAppCloseAnimation.SHAPE_PROGRESS_START
+                                : mSiblingAnimation.getIconShapeProgress(
+                                        OosAppCloseAnimation.SHAPE_PROGRESS_START))
+                        : windowAlphaThreshold;
                 floatingIconView.update(iconAlpha, currentRect, progress, shapeProgressStart,
                         radius, false, overlayAlpha);
             }
