@@ -123,6 +123,8 @@
     <string name="hotseat_bg_summary">Add translucent background to the app dock</string>
     <string name="hotseat_blur_title">Hotseat blur</string>
     <string name="hotseat_blur_summary">Apply blur effect to hotseat background</string>
+    <string name="folder_preview_blur_title">Folder preview blur</string>
+    <string name="folder_preview_blur_summary">Blur the background of folder previews</string>
     <string name="hotseat_shape_title">Hotseat background shape</string>
     <string name="hotseat_shape_capsule">Capsule</string>
     <string name="hotseat_shape_rounded_square">Rounded square</string>
@@ -735,6 +737,8 @@
     <string name="folder_shape_custom_title">Custom folder shape</string>
     <string name="folder_shape_custom_create">Create custom folder shape</string>
     <string name="folder_shape_custom_edit">Edit custom folder shape</string>
-    <string name="folder_shape_normal_only">Applies to 1×1 folders. Expanded folders automatically use their standard shape.</string>
+    <string name="folder_shape_normal_only">The shapes below apply to 1×1 folders.</string>
+    <string name="folder_shape_circular_expanded_title">Circular expanded folders</string>
+    <string name="folder_shape_circular_expanded_summary">Use a circular background for large folders. Horizontal and vertical folders keep their capsule shape.</string>
 
 </resources>
