@@ -19,6 +19,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
 import android.text.TextUtils.TruncateAt;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
@@ -110,7 +111,9 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
         // Determine current style with backward compatibility
         int style = getCurrentStyle();
         
-        if (mCurrentStyle != style || (mEventTitle == null && mVerticalView == null && mPagedView == null)) {
+        // The large clock has no quick_event_title by design. Do not inflate it
+        // again for each weather or personality update.
+        if (mCurrentStyle != style || mQuickspaceContent == null) {
             prepareLayout(style);
         }
         mIsQuickEvent = mController.isQuickEvent();
@@ -180,10 +183,8 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
             if (mNowPlayingContent != null) mNowPlayingContent.setVisibility(View.GONE);
             if (mIsQuickEvent && LauncherPrefs.SHOW_QUICKSPACE_PSONALITY.get(getContext()) && mPSAMessage != null) {
                 if (mContextualInfoRow != null) mContextualInfoRow.setVisibility(View.VISIBLE);
-                mPSAMessage.setVisibility(View.VISIBLE);
-                mPSAMessage.setText(mController.getEventController().getActionTitle());
+                showPersonalityMessage(mPSAMessage, mController.getEventController().getActionTitle());
                 mPSAMessage.setOnClickListener(mController.getEventController().getAction());
-                maybeSetMarquee(mPSAMessage);
             } else {
                 if (mContextualInfoRow != null) mContextualInfoRow.setVisibility(View.GONE);
             }
@@ -225,13 +226,16 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
         if (shouldShowPsa) {
             maybeSetMarquee(mEventTitle);
             mEventTitle.setOnClickListener(mController.getEventController().getAction());
-            mEventTitleSub.setText(mController.getEventController().getActionTitle());
-            maybeSetMarquee(mEventTitleSub);
-            mEventTitleSub.setOnClickListener(mController.getEventController().getAction());
-
-            if (mEventTitleSub.getVisibility() != View.VISIBLE) {
-                animateIn(mEventTitleSub);
+            if (mController.getEventController().isNowPlaying()) {
+                mEventTitleSub.setText(mController.getEventController().getActionTitle());
+                maybeSetMarquee(mEventTitleSub);
+                if (mEventTitleSub.getVisibility() != View.VISIBLE) {
+                    animateIn(mEventTitleSub);
+                }
+            } else {
+                showPersonalityMessage(mEventTitleSub, mController.getEventController().getActionTitle());
             }
+            mEventTitleSub.setOnClickListener(mController.getEventController().getAction());
 
             if (useAlternativeQuickspaceUI) {
                 if (mController.getEventController().isNowPlaying()) {
@@ -258,6 +262,19 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
             }
         }
         bindWeather(mWeatherContentSub, mWeatherTempSub, mWeatherIconSub);
+    }
+
+    private void showPersonalityMessage(TextView view, String message) {
+        if (view == null || TextUtils.isEmpty(message)) return;
+        final boolean needsMarquee = !TextUtils.equals(view.getText(), message)
+                || view.getVisibility() != View.VISIBLE;
+        // A previous fade-out must not hide a newly bound personality message.
+        view.animate().withEndAction(null).cancel();
+        view.setAlpha(1f);
+        view.setTranslationY(0f);
+        view.setText(message);
+        view.setVisibility(View.VISIBLE);
+        if (needsMarquee) maybeSetMarquee(view);
     }
 
     private void maybeSetMarquee(TextView tv) {
@@ -566,6 +583,9 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
         if (mController != null) {
             clearOldViewState();
             setBackground(null);
+            // Recreate the large-clock layout only after its actual detach,
+            // rather than on every ordinary data update.
+            if (mCurrentStyle == 2) mCurrentStyle = -1;
             mController.onPause();
             if (mListenerRegistered) {
                 mController.removeListener(this);
