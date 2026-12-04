@@ -2081,6 +2081,19 @@ public abstract class AbsSwipeUpHandler<
                     mSwipePipToHomeReleaseCheck.setCanRelease(true);
                     mSwipePipToHomeReleaseCheck = null;
                 }
+                // Only a committed, opaque single-app fullscreen Home transition needs
+                // this isolation. Translucent apps, split/desktop, PiP and recents retain
+                // their existing surface policy. Shell still owns final task visibility.
+                if (!mHandOffAnimationToHome && !mIsSwipeForSplit
+                        && mRemoteTargetHandles.length == 1 && runningTaskTarget != null
+                        && !isTranslucent && mRecentsAnimationTargets.isAnimatingHome()
+                        && runningTaskTarget.windowConfiguration.getActivityType()
+                                == WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                        && runningTaskTarget.windowConfiguration.getWindowingMode()
+                                == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
+                    mRemoteTargetHandles[0].getTransformParams()
+                            .hideUnrelatedFullscreenAppsForHome();
+                }
                 windowAnim = createWindowAnimationToHome(start, homeAnimFactory);
 
                 if (mHandOffAnimationToHome) {
