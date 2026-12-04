@@ -4,8 +4,6 @@ import static com.android.app.animation.Interpolators.DECELERATE_1_7;
 import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.launcher3.LauncherState.APP_LIBRARY;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.util.FloatProperty;
 import android.view.View;
 import android.view.animation.Interpolator;
@@ -61,10 +59,6 @@ public class AppLibraryTransitionController
             return;
         }
 
-        if (previous == 1f && mProgress < 1f) {
-            mAppLibraryView.onLibraryOpening();
-        }
-
         // Closing a partly pulled library must not carry vertical translation
         // into the horizontal closing animation.
         if (previous == 0f && mProgress > 0f) {
@@ -89,7 +83,6 @@ public class AppLibraryTransitionController
             mAppLibraryView.setAlpha(1f - mProgress);
         }
 
-        if (mProgress == 0f && previous != 0f) mAppLibraryView.onLibraryOpened();
         // WorkspaceStateTransitionAnimation owns Home translation and opacity.
     }
 
@@ -123,17 +116,6 @@ public class AppLibraryTransitionController
     public void setStateWithAnimation(LauncherState toState, StateAnimationConfig config,
             PendingAnimation animation) {
         if (toState == APP_LIBRARY) {
-            if (mAppLibraryView != null && mProgress == 1f) {
-                mAppLibraryView.onLibraryOpening();
-                animation.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationCancel(Animator animator) {
-                        if (mAppLibraryView != null && mProgress == 1f) {
-                            mAppLibraryView.onLibraryClosed();
-                        }
-                    }
-                });
-            }
             float targetProgress = 0f;
             Interpolator interpolator =
                     config.getInterpolator(

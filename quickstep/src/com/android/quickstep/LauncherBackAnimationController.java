@@ -544,6 +544,12 @@ public class LauncherBackAnimationController {
         mQuickstepTransitionManager.transferRectToTargetCoordinate(
                 mBackTarget, mCurrentRect, true, resolveRectF);
 
+        // The workspace reveal applies NORMAL visuals through an atomic animation.
+        // Commit the matching input state before building it, after Back is invoked.
+        if (mLauncher.isInState(LauncherState.APP_LIBRARY)) {
+            mLauncher.getStateManager().goToState(LauncherState.NORMAL, false);
+        }
+
         BackAnimState backAnim =
                 mQuickstepTransitionManager.createWallpaperOpenAnimations(
                     new RemoteAnimationTarget[]{mBackTarget},

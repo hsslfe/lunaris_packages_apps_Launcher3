@@ -131,6 +131,7 @@ public class AppLibrarySearchAdapter extends RecyclerView.Adapter<RecyclerView.V
         if (holder instanceof HeaderViewHolder) {
             HeaderViewHolder hvh = (HeaderViewHolder) holder;
             hvh.mTitle.setText(item.title);
+            hvh.mTitle.setTextColor(AppLibraryAppearance.foreground(hvh.itemView.getContext()));
         } else if (holder instanceof AppViewHolder) {
             AppViewHolder avh = (AppViewHolder) holder;
             AppInfo app = item.app;
@@ -142,6 +143,7 @@ public class AppLibrarySearchAdapter extends RecyclerView.Adapter<RecyclerView.V
             avh.mIcon.applyFromApplicationInfo(app);
             avh.mIcon.setText("");
             avh.mTitle.setText(app.title);
+            avh.updateAppearance();
 
             View.OnClickListener clickListener = v -> {
                 if (mItemClickListener != null) {
@@ -190,6 +192,7 @@ public class AppLibrarySearchAdapter extends RecyclerView.Adapter<RecyclerView.V
         HeaderViewHolder(View view) {
             super(view);
             mTitle = view.findViewById(R.id.section_title);
+            mTitle.setTextColor(AppLibraryAppearance.foreground(view.getContext()));
         }
     }
 
@@ -201,6 +204,20 @@ public class AppLibrarySearchAdapter extends RecyclerView.Adapter<RecyclerView.V
             super(view);
             mIcon = view.findViewById(R.id.app_icon);
             mTitle = view.findViewById(R.id.app_title);
+            updateAppearance();
+        }
+
+        void updateAppearance() {
+            android.content.Context context = itemView.getContext();
+            int foreground = AppLibraryAppearance.foreground(context);
+            mTitle.setTextColor(foreground);
+            View divider = itemView.findViewById(R.id.app_divider);
+            if (AppLibraryAppearance.usesMonet(context)) {
+                divider.setBackgroundResource(R.color.materialColorOutlineVariant);
+            } else {
+                divider.setBackgroundColor(android.graphics.Color.BLACK == foreground
+                        ? 0x33000000 : 0x55ffffff);
+            }
         }
     }
 }
