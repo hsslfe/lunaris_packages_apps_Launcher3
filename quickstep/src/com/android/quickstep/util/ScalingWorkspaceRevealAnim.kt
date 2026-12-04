@@ -93,9 +93,11 @@ class ScalingWorkspaceRevealAnim(
         val BLUR_INTERPOLATOR = Interpolators.clampToProgress(EMPHASIZED, 0f, 0.6f)
     }
 
+    private val lab = siblingAnimation?.labSettings
     private val isIconClose = siblingAnimation?.isIconCloseAnimation == true
     private val duration =
-        if (isIconClose) OosAppCloseAnimation.WORKSPACE_REVEAL_DURATION_MS else SCALE_DURATION_MS
+        lab?.duration?.toLong()
+            ?: if (isIconClose) OosAppCloseAnimation.WORKSPACE_REVEAL_DURATION_MS else SCALE_DURATION_MS
     private val animation = PendingAnimation(duration)
     private var blurLayer: SurfaceControl? = null
     private var surfaceTransactionApplier: SurfaceTransactionApplier =
@@ -133,8 +135,13 @@ class ScalingWorkspaceRevealAnim(
             if (workspace.scaleX != MAX_SIZE) {
                 workspace.scaleX
             } else {
-                MIN_SIZE
+                lab?.homeScale ?: MIN_SIZE
             }
+
+        val scaleCurve = lab?.curve(SCALE_INTERPOLATOR) ?: SCALE_INTERPOLATOR
+        val revealCurve = if (lab != null && lab.revealDelay > 0) {
+            Interpolators.clampToProgress(scaleCurve, lab.revealDelay.toFloat() / duration, 1f)
+        } else scaleCurve
 
         // Scale the Workspace and Hotseat around the same pivot.
         workspace.setPivotToScaleWithSelf(hotseat)
@@ -143,28 +150,30 @@ class ScalingWorkspaceRevealAnim(
             WORKSPACE_SCALE_PROPERTY_FACTORY[SCALE_INDEX_WORKSPACE_STATE],
             fromSize,
             MAX_SIZE,
-            SCALE_INTERPOLATOR,
+            revealCurve,
         )
         animation.addFloat(
             hotseat,
             HOTSEAT_SCALE_PROPERTY_FACTORY[SCALE_INDEX_WORKSPACE_STATE],
             fromSize,
             MAX_SIZE,
-            SCALE_INTERPOLATOR,
+            revealCurve,
         )
 
         if (playAlphaReveal) {
             // Fade in quickly at the beginning of the animation, so the content doesn't look like
             // it's popping into existence out of nowhere.
-            val fadeClamp = FADE_DURATION_MS.toFloat() / duration
-            workspace.alpha = if (isIconClose) 0.85f else MIN_ALPHA
+            val delay = (lab?.revealDelay ?: 0).toFloat() / duration
+            val fadeClamp = if (lab == null) FADE_DURATION_MS.toFloat() / duration
+                else (delay + 200f / duration).coerceAtMost(1f)
+            workspace.alpha = lab?.homeAlpha ?: if (isIconClose) 0.85f else MIN_ALPHA
             animation.setFloat(
                 workspace,
                 VIEW_ALPHA,
                 MAX_ALPHA,
-                Interpolators.clampToProgress(LINEAR, 0f, fadeClamp),
+                Interpolators.clampToProgress(LINEAR, delay, fadeClamp),
             )
-            hotseat.alpha = if (isIconClose) 0.85f else MIN_ALPHA
+            hotseat.alpha = lab?.homeAlpha ?: if (isIconClose) 0.85f else MIN_ALPHA
             // This needs to use setViewAlpha instead of setFloat (like workspace).
             // This is because hotseat visibility can also be changed based off of alpha in
             // WorkspaceRevealAnim which also calls setViewAlpha.
@@ -173,7 +182,9 @@ class ScalingWorkspaceRevealAnim(
             animation.setViewAlpha(
                 hotseat,
                 MAX_ALPHA,
-                Interpolators.clampToProgress(LINEAR, hotseatDelay, fadeClamp + hotseatDelay),
+                Interpolators.clampToProgress(LINEAR, delay + hotseatDelay,
+                    if (lab == null) fadeClamp + hotseatDelay
+                    else (fadeClamp + hotseatDelay).coerceAtMost(1f)),
             )
         }
 
@@ -184,7 +195,7 @@ class ScalingWorkspaceRevealAnim(
         if (playBlur) {
             // Match the Wallpaper depth to the rest of the content.
             depthController = (launcher as? QuickstepLauncher)?.depthController
-            transitionConfig.setInterpolator(StateAnimationConfig.ANIM_DEPTH, SCALE_INTERPOLATOR)
+            transitionConfig.setInterpolator(StateAnimationConfig.ANIM_DEPTH, revealCurve)
             if (blurLayer != null || !playAppLaunchBlur) {
                 depthController?.pauseBlursOnWindows(true)
             }
