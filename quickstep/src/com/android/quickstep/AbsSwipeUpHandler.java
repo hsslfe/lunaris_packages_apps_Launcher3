@@ -658,16 +658,37 @@ public abstract class AbsSwipeUpHandler<
             HashMap<Integer, ThumbnailData> snapshots =
                     mGestureState.consumeRecentsAnimationCanceledSnapshot();
             if (snapshots != null) {
-                mRecentsView.switchToScreenshot(snapshots, () -> {
-                    if (mRecentsAnimationController != null) {
-                        mRecentsAnimationController.finish(
+                final RECENTS_VIEW recentsView = mRecentsView;
+                final RecentsAnimationController controller = mRecentsAnimationController;
+                final long generation = recentsView.getRecentsSessionGeneration();
+                if (recentsView.getRecentsAnimationController() != null
+                        && recentsView.getRecentsAnimationController() != controller) {
+                    return;
+                }
+                recentsView.switchToScreenshot(snapshots, () -> {
+                    // Drawing the screenshot can complete after the next swipe has
+                    // acquired RecentsView. Never finish or clear that newer session.
+                    if (mRecentsView != recentsView
+                            || recentsView.getRecentsSessionGeneration() != generation
+                            || (recentsView.getRecentsAnimationController() != null
+                                    && recentsView.getRecentsAnimationController() != controller)) {
+                        return;
+                    }
+                    if (controller != null && mRecentsAnimationController == controller) {
+                        controller.finish(
                                 /* toHome= */ true,
                                 /* onFinishComplete= */ () -> {},
                                 new ActiveGestureLog.CompoundString(
                                         "AbsSwipeUpHandler.onActivityInit: switch to screenshot on "
                                                 + "recents animation canceled"));
                     }
-                    mRecentsView.onRecentsAnimationComplete();
+                    // finish() may synchronously dispatch callbacks, so check again.
+                    if (mRecentsView == recentsView
+                            && recentsView.getRecentsSessionGeneration() == generation
+                            && (recentsView.getRecentsAnimationController() == null
+                                    || recentsView.getRecentsAnimationController() == controller)) {
+                        recentsView.onRecentsAnimationComplete();
+                    }
                 });
             }
         });
@@ -2060,6 +2081,24 @@ public abstract class AbsSwipeUpHandler<
                     mSwipePipToHomeReleaseCheck.setCanRelease(true);
                     mSwipePipToHomeReleaseCheck = null;
                 }
+                // Only a committed, opaque single-app fullscreen Home transition needs
+                // this isolation. Translucent apps, split/desktop, PiP and recents retain
+                // their existing surface policy. Shell still owns final task visibility.
+                if (!mHandOffAnimationToHome && !mIsSwipeForSplit
+                        && mRemoteTargetHandles.length == 1 && runningTaskTarget != null
+                        && !isTranslucent && mRecentsAnimationTargets.isAnimatingHome()
+                        && runningTaskTarget.windowConfiguration.getActivityType()
+                                == WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                        && runningTaskTarget.windowConfiguration.getWindowingMode()
+                                == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
+                    // Recents thumbnails are Launcher views, independent of the app leashes.
+                    // Finish any pending detach before the shrinking window exposes them.
+                    if (mAnimationFactory.hasRecentsEverAttachedToAppWindow()) {
+                        maybeUpdateRecentsAttachedState(false /* animate */);
+                    }
+                    mRemoteTargetHandles[0].getTransformParams()
+                            .hideUnrelatedFullscreenAppsForHome();
+                }
                 windowAnim = createWindowAnimationToHome(start, homeAnimFactory);
 
                 if (mHandOffAnimationToHome) {
@@ -2420,11 +2459,24 @@ public abstract class AbsSwipeUpHandler<
         return new AnimationSuccessListener() {
 
             @Nullable private TaskView runningTaskView;
+            @Nullable private RECENTS_VIEW homeRecentsView;
+            private long homeSessionGeneration;
+
+            private boolean ownsRecentsSession() {
+                return homeRecentsView == mRecentsView
+                        && (homeRecentsView == null
+                                || homeSessionGeneration
+                                        == homeRecentsView.getRecentsSessionGeneration());
+            }
 
             @Override
             public void onAnimationStart(Animator animation) {
                 super.onAnimationStart(animation);
-                runningTaskView = mRecentsView == null ? null : mRecentsView.getRunningTaskView();
+                homeRecentsView = mRecentsView;
+                homeSessionGeneration = homeRecentsView == null ? -1
+                        : homeRecentsView.getRecentsSessionGeneration();
+                runningTaskView = homeRecentsView == null ? null
+                        : homeRecentsView.getRunningTaskView();
 
                 if (runningTaskView != null) {
                     runningTaskView.setClickable(false);
@@ -2436,10 +2488,17 @@ public abstract class AbsSwipeUpHandler<
                 super.onAnimationEnd(animation);
                 final View taskView = runningTaskView;
                 runningTaskView = null;
-                if (mRecentsView != null) {
-                    final RECENTS_VIEW rv = mRecentsView;
+                final RECENTS_VIEW rv = homeRecentsView;
+                final long generation = homeSessionGeneration;
+                if (rv != null) {
                     rv.post(() -> {
-                        rv.resetTaskVisuals();
+                        // Resetting transforms here also resets live target scale,
+                        // translation and fullscreen progress. Those belong to the
+                        // incoming gesture once its session has started.
+                        if (mRecentsView == rv
+                                && rv.getRecentsSessionGeneration() == generation) {
+                            rv.resetTaskVisuals();
+                        }
                         if (taskView != null) {
                             taskView.setClickable(true);
                         }
@@ -2449,9 +2508,12 @@ public abstract class AbsSwipeUpHandler<
 
             @Override
             public void onAnimationSuccess(Animator animator) {
-                // Make sure recents is in its final state
+                if (!ownsRecentsSession()) return;
+                // Only the owning gesture can finalize the shared overview state.
                 maybeUpdateRecentsAttachedState(false);
-                mContainerInterface.onSwipeUpToHomeComplete();
+                if (ownsRecentsSession()) {
+                    mContainerInterface.onSwipeUpToHomeComplete();
+                }
             }
         };
     }
