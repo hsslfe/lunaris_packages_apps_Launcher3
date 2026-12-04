@@ -224,11 +224,33 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         assignMarginsAndBackgrounds(viewGroup, Color.TRANSPARENT);
     }
 
+    private AnimatorSet mGroupColorAnimator;
+
     /**
      * @param backgroundColor When Color.TRANSPARENT, we get color from {@link #mColors}.
      *                        Otherwise, we will use this color for all child views.
      */
     protected void assignMarginsAndBackgrounds(ViewGroup viewGroup, int backgroundColor) {
+        if (mGroupColorAnimator != null) {
+            styleShortcutGroup(viewGroup, backgroundColor, mGroupColorAnimator);
+            return;
+        }
+        AnimatorSet colorAnimator = new AnimatorSet();
+        mGroupColorAnimator = colorAnimator;
+        try {
+            styleShortcutGroup(viewGroup, backgroundColor, colorAnimator);
+        } finally {
+            mGroupColorAnimator = null;
+        }
+        colorAnimator.setDuration(0).start();
+        measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+        if (mBlurBackgroundHelper.isPopupBlurEnabled()) {
+            post(this::applyPopupBlurToHierarchy);
+        }
+    }
+
+    private void styleShortcutGroup(ViewGroup viewGroup, int backgroundColor,
+            AnimatorSet colorAnimator) {
         int[] colors = null;
         if (backgroundColor == Color.TRANSPARENT) {
             // Lazily get the colors so they match the current wallpaper colors.
@@ -246,7 +268,6 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
 
         int numVisibleShortcut = 0;
         View lastView = null;
-        AnimatorSet colorAnimator = new AnimatorSet();
         for (int i = 0; i < count; i++) {
             View view = viewGroup.getChildAt(i);
             if (view.getVisibility() == VISIBLE) {
@@ -285,12 +306,6 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
 
                 setChildColor(view.getBackground(), backgroundColor, colorAnimator);
             }
-        }
-
-        colorAnimator.setDuration(0).start();
-        measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
-        if (mBlurBackgroundHelper.isPopupBlurEnabled()) {
-            post(this::applyPopupBlurToHierarchy);
         }
     }
 
