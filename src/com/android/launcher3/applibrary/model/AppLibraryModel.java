@@ -1,6 +1,7 @@
 package com.android.launcher3.applibrary.model;
 
 import android.content.Context;
+import android.os.Process;
 import android.text.TextUtils;
 import android.util.Log;
 
@@ -16,6 +17,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 
@@ -26,7 +28,6 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
 
         void onAllAppsUpdated(List<AppInfo> allApps);
 
-        default void onRecentAppsUpdated(List<AppInfo> apps) {}
     }
 
     private static final Comparator<AppInfo> APP_NAME_COMPARATOR =
@@ -49,12 +50,6 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
     private volatile boolean mEnabled;
     private volatile int mBuildGeneration;
     private boolean mBuildRunning;
-    private boolean mRecentRefreshRunning;
-    private boolean mRecentSessionActive;
-    private boolean mRecentRefreshRequested;
-
-    private List<AppInfo> mRecentApps = Collections.emptyList();
-    private volatile int mRecentGeneration;
     private volatile boolean mDestroyed;
     private List<AppInfo> mAllAppsList = Collections.emptyList();
     private List<AppCategoryGroup> mCategoryGroups = Collections.emptyList();
@@ -87,9 +82,6 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
         if (mDestroyed || mEnabled == enabled) return;
         mEnabled = enabled;
         ++mBuildGeneration;
-        ++mRecentGeneration;
-        mRecentSessionActive = false;
-        mRecentRefreshRequested = false;
         if (enabled) {
             scheduleRebuild();
         } else {
@@ -101,7 +93,6 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
     private void clearData() {
         mAllAppsList = Collections.emptyList();
         mCategoryGroups = Collections.emptyList();
-        mRecentApps = Collections.emptyList();
     }
 
     public void addListener(AppLibraryModelListener listener) {
@@ -109,7 +100,6 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
             mListeners.add(listener);
             listener.onCategoriesUpdated(mCategoryGroups);
             listener.onAllAppsUpdated(mAllAppsList);
-            listener.onRecentAppsUpdated(mRecentApps);
         }
     }
 
@@ -121,9 +111,6 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
 
     public void destroy() {
         mDestroyed = true;
-        mRecentSessionActive = false;
-        mRecentRefreshRequested = false;
-        ++mRecentGeneration;
         ++mBuildGeneration;
         if (mAppsStore != null) {
             mAppsStore.removeUpdateListener(this);
@@ -136,8 +123,6 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
     public void onAppsUpdated() {
         if (mDestroyed || !mEnabled) return;
         ++mBuildGeneration;
-        ++mRecentGeneration;
-        mRecentRefreshRequested = mRecentSessionActive;
         scheduleRebuild();
     }
 
@@ -236,73 +221,7 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
                     }
                     mAllAppsList = Collections.unmodifiableList(allApps);
                     mCategoryGroups = Collections.unmodifiableList(groups);
-                    List<AppInfo> recentApps = new ArrayList<>(mRecentApps.size());
-                    for (AppInfo recent : mRecentApps) {
-                        for (AppInfo app : allApps) {
-                            if (app.componentName.equals(recent.componentName)
-                                    && app.user.equals(recent.user)) {
-                                recentApps.add(app);
-                                break;
-                            }
-                        }
-                    }
-                    mRecentApps = List.copyOf(recentApps);
                     notifyListeners();
-                    scheduleRecentRefresh();
-                });
-    }
-
-    /** Begin a single on-demand refresh when the opening transition starts. */
-    public void refreshRecentApps() {
-        if (mDestroyed || !mEnabled || mRecentSessionActive) return;
-        mRecentSessionActive = true;
-        mRecentRefreshRequested = true;
-        scheduleRecentRefresh();
-    }
-
-    /** Invalidate unfinished work when the library is closed; retain the last valid row. */
-    public void stopRecentAppsRefresh() {
-        if (!mRecentSessionActive) return;
-        mRecentSessionActive = false;
-        mRecentRefreshRequested = false;
-        ++mRecentGeneration;
-    }
-
-    private void scheduleRecentRefresh() {
-        if (mDestroyed || !mEnabled || !mRecentSessionActive || !mRecentRefreshRequested
-                || mBuildRunning || mRecentRefreshRunning || mAllAppsList.isEmpty()) return;
-        mRecentRefreshRequested = false;
-        mRecentRefreshRunning = true;
-        int generation = mRecentGeneration;
-        List<AppInfo> snapshot = mAllAppsList;
-        List<AppInfo> previous = mRecentApps;
-        mBackgroundExecutor.execute(
-                () -> {
-                    List<AppInfo> queried;
-                    try {
-                        queried =
-                                !mDestroyed && mEnabled && generation == mRecentGeneration
-                                        ? AppLibraryRecentApps.query(mContext, snapshot)
-                                        : List.of();
-                    } catch (RuntimeException e) {
-                        Log.e("AppLibraryModel", "Unable to refresh recent apps", e);
-                        queried = previous;
-                    }
-                    List<AppInfo> recent = queried;
-                    mMainExecutor.execute(
-                            () -> {
-                                mRecentRefreshRunning = false;
-                                if (mDestroyed || !mEnabled) return;
-                                if (mRecentSessionActive && generation == mRecentGeneration
-                                        && !mRecentApps.equals(recent)) {
-                                    mRecentApps = recent;
-                                    for (AppLibraryModelListener listener : mListeners) {
-                                        listener.onRecentAppsUpdated(recent);
-                                    }
-                                }
-                                // A new opening or app-store change may have superseded this query.
-                                scheduleRecentRefresh();
-                            });
                 });
     }
 
@@ -311,8 +230,37 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
         for (AppLibraryModelListener listener : mListeners) {
             listener.onCategoriesUpdated(mCategoryGroups);
             listener.onAllAppsUpdated(mAllAppsList);
-            listener.onRecentAppsUpdated(mRecentApps);
         }
+    }
+
+    /**
+     * Replace only the existing top row; keep the category model and default suggestions intact.
+     * The pin picker lists apps for the current user and stores flattened component names.
+     */
+    public static List<AppCategoryGroup> withPinnedSuggestions(
+            List<AppCategoryGroup> groups, List<AppInfo> allApps,
+            boolean enabled, Set<String> pinnedComponents) {
+        if (!enabled || pinnedComponents == null || pinnedComponents.isEmpty()
+                || allApps == null || allApps.isEmpty()) {
+            return groups;
+        }
+        List<AppInfo> pinned = new ArrayList<>();
+        for (AppInfo app : allApps) {
+            if (app != null && app.componentName != null
+                    && Process.myUserHandle().equals(app.user)
+                    && pinnedComponents.contains(app.componentName.flattenToString())) {
+                pinned.add(app);
+            }
+        }
+        if (pinned.isEmpty()) return groups;
+        List<AppCategoryGroup> result = new ArrayList<>(groups);
+        for (int i = 0; i < result.size(); i++) {
+            if (result.get(i).getCategory() == AppCategory.SUGGESTIONS) {
+                result.set(i, new AppCategoryGroup(AppCategory.SUGGESTIONS, pinned));
+                return result;
+            }
+        }
+        return groups;
     }
 
     public List<AppCategoryGroup> getCategoryGroups() {

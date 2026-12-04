@@ -1,12 +1,12 @@
 package com.android.launcher3.applibrary.view;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.util.AttributeSet;
 
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 
 /** Library-specific labels and sizing, independent of the normal drawer's label preference. */
@@ -16,7 +16,13 @@ public class AppLibraryIconView extends BubbleTextView {
     public AppLibraryIconView(Context context, AttributeSet attrs) {
         super(context, attrs);
         setCenterVertically(true);
-        setTextColor(Color.WHITE);
+        setTextColor(AppLibraryAppearance.foreground(context));
+    }
+
+    @Override
+    public void applyFromApplicationInfo(AppInfo info) {
+        super.applyFromApplicationInfo(info);
+        setTextColor(AppLibraryAppearance.foreground(getContext()));
     }
 
     @Override

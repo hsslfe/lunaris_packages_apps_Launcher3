@@ -124,8 +124,34 @@ public class AppLibraryAppearanceTest {
             assertNotNull(library.getSearchResultsView().getBackground());
             library.onSearchStateChanged(false);
             assertEquals(View.VISIBLE, library.getGridView().getVisibility());
+            assertEquals(1f, library.getGridView().getAlpha(), 0f);
+            assertEquals(View.GONE, library.getSearchResultsView().getVisibility());
+            assertEquals(0f, library.getSearchResultsView().getAlpha(), 0f);
+            library.onSearchStateChanged(true);
+            library.reset();
+            assertEquals(View.VISIBLE, library.getGridView().getVisibility());
+            assertEquals(1f, library.getGridView().getScaleX(), 0f);
+            assertEquals(1f, library.getGridView().getScaleY(), 0f);
+            assertEquals(View.GONE, library.getSearchResultsView().getVisibility());
+            assertEquals(0f, library.findViewById(R.id.app_library_search_list_motion)
+                    .getTranslationY(), 0f);
         } finally {
             library.reset();
+        }
+    }
+
+    @Test
+    public void appListMotion_hasVisibleLiftAndBoundedSettle() {
+        assertEquals(64f, AppLibraryContainerView.searchListOffsetDp(0f), 0f);
+        assertTrue(AppLibraryContainerView.searchListOffsetDp(0.25f) > 30f);
+        assertEquals(-8f, AppLibraryContainerView.searchListOffsetDp(0.68f), 0.001f);
+        assertTrue(AppLibraryContainerView.searchListOffsetDp(0.85f) < 0f);
+        assertEquals(0f, AppLibraryContainerView.searchListOffsetDp(1f), 0.001f);
+        assertEquals(0f, AppLibraryContainerView.smoothSearchPhase(0.1f, 0.24f, 0.64f), 0f);
+        assertEquals(1f, AppLibraryContainerView.smoothSearchPhase(0.8f, 0.24f, 0.64f), 0f);
+        for (int i = 0; i <= 100; i++) {
+            float offset = AppLibraryContainerView.searchListOffsetDp(i / 100f);
+            assertTrue(offset >= -8.001f && offset <= 64.001f);
         }
     }
 
@@ -166,7 +192,8 @@ public class AppLibraryAppearanceTest {
     }
 
     @Test
-    public void lightMode_keepsLibraryTextWhite_andMatchesCategorySurface() {
+    public void monetLightMode_keepsLibraryTextWhite_andExistingSurfaces() {
+        LauncherPrefs.get(mContext).put(LauncherPrefs.APP_LIBRARY_USE_MONET, true);
         Configuration config = new Configuration(mContext.getResources().getConfiguration());
         config.uiMode =
                 (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
@@ -190,8 +217,10 @@ public class AppLibraryAppearanceTest {
                 (GradientDrawable) card.findViewById(R.id.category_card_content).getBackground();
         GradientDrawable expandedBackground =
                 (GradientDrawable) sheet.findViewById(R.id.expanded_sheet_card).getBackground();
-        assertEquals(
-                categoryBackground.getColor().getDefaultColor(),
+        int monet = Themes.getAttrColor(light, R.attr.allAppsSurfaceLow);
+        assertEquals(monet, categoryBackground.getColor().getDefaultColor());
+        assertEquals(ColorUtils.setAlphaComponent(
+                        ColorUtils.blendARGB(monet, Color.BLACK, .30f), 242),
                 expandedBackground.getColor().getDefaultColor());
     }
 
@@ -239,6 +268,7 @@ public class AppLibraryAppearanceTest {
 
     @Test
     public void darkMode_expandedCategory_keepsExistingSurface() {
+        LauncherPrefs.get(mContext).put(LauncherPrefs.APP_LIBRARY_USE_MONET, true);
         Configuration config = new Configuration(mContext.getResources().getConfiguration());
         config.uiMode =
                 (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
@@ -257,5 +287,49 @@ public class AppLibraryAppearanceTest {
         assertEquals(
                 ColorUtils.setAlphaComponent(expected, 217),
                 background.getColor().getDefaultColor());
+    }
+
+    @Test
+    public void neutralSurfaces_areTranslucent_andTextHasContrast_inBothThemes() {
+        try {
+            LauncherPrefs.get(mContext).put(LauncherPrefs.APP_LIBRARY_USE_MONET, false);
+            for (boolean dark : new boolean[] {false, true}) {
+                Configuration config = new Configuration(mContext.getResources().getConfiguration());
+                config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                        | (dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+                ContextThemeWrapper themed = new ContextThemeWrapper(mContext, R.style.LauncherTheme);
+                themed.applyOverrideConfiguration(config);
+                assertEquals(dark, Utilities.isDarkTheme(themed));
+                LayoutInflater inflater = LayoutInflater.from(themed);
+                FrameLayout parent = new FrameLayout(themed);
+                AppLibraryContainerView library = (AppLibraryContainerView)
+                        inflater.inflate(R.layout.app_library, parent, false);
+                View card = inflater.inflate(R.layout.app_library_category_card, parent, false);
+                int base = dark ? 0xff262626 : Color.WHITE;
+                int foreground = dark ? Color.WHITE : Color.BLACK;
+                int surface = ColorUtils.setAlphaComponent(base, 179);
+                for (View view : new View[] {
+                        card.findViewById(R.id.category_card_content),
+                        library.findViewById(R.id.app_library_search_box),
+                        library.getSearchResultsView()
+                }) {
+                    assertEquals(surface, ((GradientDrawable) view.getBackground())
+                            .getColor().getDefaultColor());
+                }
+                View expanded = library.findViewById(R.id.expanded_sheet_card);
+                assertEquals(ColorUtils.setAlphaComponent(base, dark ? 217 : 242),
+                        ((GradientDrawable) expanded.getBackground()).getColor().getDefaultColor());
+                for (TextView text : new TextView[] {
+                        card.findViewById(R.id.category_title),
+                        card.findViewById(R.id.card_slot_0),
+                        library.getSearchBar().getEditText(),
+                        library.findViewById(R.id.expanded_sheet_title)
+                }) {
+                    assertEquals(foreground, text.getCurrentTextColor());
+                }
+            }
+        } finally {
+            LauncherPrefs.get(mContext).put(LauncherPrefs.APP_LIBRARY_USE_MONET, true);
+        }
     }
 }

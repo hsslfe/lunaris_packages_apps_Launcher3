@@ -5,9 +5,7 @@ import static com.android.app.animation.Interpolators.EMPHASIZED;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Rect;
-import android.graphics.drawable.GradientDrawable;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -19,7 +17,6 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.graphics.ColorUtils;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -35,7 +32,6 @@ import com.android.launcher3.applibrary.model.AppCategoryGroup;
 import com.android.launcher3.applibrary.model.AppCategory;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.util.SpringEdgeEffectFactory;
-import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.ActivityContext;
 
 import java.util.ArrayList;
@@ -111,17 +107,10 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
     /** Reapply the current surface after a light/dark theme change. */
     public void updateBackgroundForTheme() {
         if (mCardView == null) return;
-        GradientDrawable background = (GradientDrawable) mCardView.getBackground().mutate();
-        int surface = Themes.getAttrColor(getContext(), R.attr.allAppsSurfaceLow);
-        if (Utilities.isDarkTheme(getContext())) {
-            surface = ColorUtils.blendARGB(surface, Color.BLACK, .40f);
-            surface = ColorUtils.setAlphaComponent(surface, 217); // Existing 85% opacity.
-        } else {
-            // Light mode: 30% darker than the base surface, at 95% opacity.
-            surface = ColorUtils.blendARGB(surface, Color.BLACK, .30f);
-            surface = ColorUtils.setAlphaComponent(surface, 242);
-        }
-        background.setColor(surface);
+        AppLibraryAppearance.applySurface(mCardView, false, true);
+        int foreground = AppLibraryAppearance.foreground(getContext());
+        if (mTitleView != null) mTitleView.setTextColor(foreground);
+        if (mBackButton != null) mBackButton.setColorFilter(foreground);
     }
 
     @Override
@@ -217,6 +206,7 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
     }
 
     public void show(@NonNull AppCategoryGroup group, @Nullable Rect sourceBounds) {
+        updateBackgroundForTheme();
         cancelAnimations();
         mCategory = group.getCategory();
         final int animationId = mAnimationId;

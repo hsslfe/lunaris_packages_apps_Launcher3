@@ -22,7 +22,9 @@ import androidx.test.annotation.UiThreadTest;
 import androidx.test.filters.SmallTest;
 import androidx.test.runner.AndroidJUnit4;
 
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.applibrary.model.AppCategory;
 import com.android.launcher3.applibrary.model.AppCategoryGroup;
 import com.android.launcher3.applibrary.model.AppLibraryModel;
@@ -54,23 +56,23 @@ public class AppLibraryScrollingTest {
                         LayoutInflater.from(mContext)
                                 .inflate(R.layout.app_library, new FrameLayout(mContext), false);
         library.setVisibility(View.VISIBLE);
-        List<AppCategoryGroup> groups = new ArrayList<>();
-        for (AppCategory category : AppCategory.values()) {
-            groups.add(new AppCategoryGroup(category, List.of()));
-        }
-        library.onCategoriesUpdated(groups);
         AppInfo app = new AppInfo();
-        app.title = "Recent app";
+        app.title = "Suggested app";
         app.user = Process.myUserHandle();
         app.componentName = new ComponentName("test.app", "test.app.Main");
         app.intent = new Intent().setComponent(app.componentName);
         app.bitmap = BitmapInfo.fromBitmap(Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888));
-        library.onRecentAppsUpdated(List.of(app));
+        List<AppCategoryGroup> groups = new ArrayList<>();
+        for (AppCategory category : AppCategory.values()) {
+            groups.add(new AppCategoryGroup(category,
+                    category == AppCategory.SUGGESTIONS ? List.of(app) : List.of()));
+        }
+        library.onCategoriesUpdated(groups);
         return library;
     }
 
     @Test
-    public void recentApps_scrollWithCategories_belowFixedSearchBar() {
+    public void suggestions_scrollWithCategories_belowFixedSearchBar() {
         AppLibraryContainerView library = createLibrary();
         try {
             library.measure(
@@ -78,7 +80,7 @@ public class AppLibraryScrollingTest {
                     View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
             library.layout(0, 0, 480, 800);
             RecyclerView grid = library.getGridView();
-            View recent = grid.findViewById(R.id.app_library_recent_apps);
+            View recent = grid.findViewById(R.id.app_library_suggestions);
             assertNotNull(recent);
             assertEquals(grid, recent.getParent());
             Rect searchBounds =
@@ -106,7 +108,7 @@ public class AppLibraryScrollingTest {
     }
 
     @Test
-    public void recentApps_takeFullRow_inTwoAndThreeColumnLayouts_andLeaveNoEmptyRow() {
+    public void suggestions_takeFullRow_inTwoAndThreeColumnLayouts_andLeaveNoEmptyRow() {
         AppLibraryContainerView library = createLibrary();
         try {
             RecyclerView grid = library.getGridView();
@@ -117,10 +119,8 @@ public class AppLibraryScrollingTest {
                 assertEquals(columns, layout.getSpanSizeLookup().getSpanSize(0));
                 assertEquals(1, layout.getSpanSizeLookup().getSpanSize(1));
             }
-            assertEquals(AppCategory.values().length + 1, adapter.getItemCount());
-            library.onRecentAppsUpdated(List.of());
             assertEquals(AppCategory.values().length, adapter.getItemCount());
-            assertEquals(1, layout.getSpanSizeLookup().getSpanSize(0));
+            assertEquals(1, layout.getSpanSizeLookup().getSpanSize(1));
         } finally {
             library.reset();
         }
@@ -150,6 +150,45 @@ public class AppLibraryScrollingTest {
         } finally {
             library.reset();
             library.setModel(null);
+        }
+    }
+
+    @Test
+    public void appListAndAlphabet_haveSeparateSurfacesAndEqualInsets_inBothModes() {
+        boolean original = LauncherPrefs.APP_LIBRARY_USE_MONET.get(mContext);
+        try {
+            for (boolean monet : new boolean[] {true, false}) {
+                LauncherPrefs.get(mContext).put(LauncherPrefs.APP_LIBRARY_USE_MONET, monet);
+                AppLibraryContainerView library = createLibrary();
+                try {
+                    library.getSearchBar().setSearching(true);
+                    int width = Utilities.dpToPx(400, mContext);
+                    int height = Utilities.dpToPx(800, mContext);
+                    library.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    library.layout(0, 0, width, height);
+                    View list = library.getSearchResultsView();
+                    View rail = library.findViewById(R.id.app_library_alphabet_indexer);
+                    View parent = (View) list.getParent();
+                    int gap = Utilities.dpToPx(12, mContext);
+                    assertEquals(View.VISIBLE, rail.getVisibility());
+                    assertEquals(gap, list.getLeft());
+                    assertEquals(gap, rail.getLeft() - list.getRight());
+                    assertEquals(gap, parent.getWidth() - rail.getRight());
+                    assertEquals(gap, parent.getHeight() - list.getBottom());
+                    assertNotNull(rail.getBackground());
+                    library.getSearchBar().getEditText().setText("cam");
+                    library.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    library.layout(0, 0, width, height);
+                    assertEquals(View.GONE, rail.getVisibility());
+                    assertEquals(gap, parent.getWidth() - list.getRight());
+                } finally {
+                    library.reset();
+                }
+            }
+        } finally {
+            LauncherPrefs.get(mContext).put(LauncherPrefs.APP_LIBRARY_USE_MONET, original);
         }
     }
 
