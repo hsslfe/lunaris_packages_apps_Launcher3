@@ -48,6 +48,7 @@ public final class HomeUnlockRevealController
     private ValueAnimator mAnimator;
     private boolean mAnimatingToUnlocked;
     private boolean mPrepared;
+    private boolean mPendingPlayback;
     private final Runnable mPrepareTimeout = this::cancel;
     private final ScreenOnTracker.ScreenOnListener mScreenOnListener = isOn -> {
         if (!isOn) cancel();
@@ -76,9 +77,8 @@ public final class HomeUnlockRevealController
             cancel();
             if (isEnabled()) {
                 mPrepared = mWorkspaceAnimation.prepareForUnlock();
-                if (mPrepared) {
-                    mLauncher.getDragLayer().postDelayed(mPrepareTimeout, PREPARE_TIMEOUT_MS);
-                }
+                mPendingPlayback = true;
+                mLauncher.getDragLayer().postDelayed(mPrepareTimeout, PREPARE_TIMEOUT_MS);
             }
         };
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -128,15 +128,19 @@ public final class HomeUnlockRevealController
                 cancel();
                 return;
             }
-            if (!mPrepared || !mWorkspaceAnimation.isPrepared()) {
-                cancel();
-                return;
-            }
+            boolean canRetry = mPendingPlayback && unlocked && duration > 0 && mAnimator == null;
+            mPendingPlayback = false;
             mLauncher.getDragLayer().removeCallbacks(mPrepareTimeout);
             stopAnimator();
-            if (!mWorkspaceAnimation.finishPreparation()) {
-                cancel();
-                return;
+            if (!mPrepared || !mWorkspaceAnimation.finishPreparation()) {
+                // A layout pass can invalidate the prepared scene before SystemUI starts
+                // playback. Re-snapshot once, using the same workspace eligibility checks.
+                if (!canRetry || !mWorkspaceAnimation.prepareForUnlock()
+                        || !mWorkspaceAnimation.finishPreparation()) {
+                    cancel();
+                    return;
+                }
+                mPrepared = true;
             }
             float from = mWorkspaceAnimation.getUnlockAmount();
             float to = unlocked ? 1f : 0f;
@@ -227,6 +231,7 @@ public final class HomeUnlockRevealController
     }
 
     public void cancel() {
+        mPendingPlayback = false;
         stopAnimator();
         if (mLauncher != null) {
             mLauncher.getDragLayer().removeCallbacks(mPrepareTimeout);
