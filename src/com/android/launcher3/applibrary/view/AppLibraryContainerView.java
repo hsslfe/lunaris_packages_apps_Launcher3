@@ -772,7 +772,10 @@ public class AppLibraryContainerView extends FrameLayout
         animator.setDuration(duration);
         animator.setInterpolator(EMPHASIZED);
         animator.addUpdateListener(value -> {
-            mCategoryBlurRadius = (Float) value.getAnimatedValue();
+            // Reuse the installed native effect while the radius settles at either end.
+            float radius = Math.round((Float) value.getAnimatedValue() * 2f) * 0.5f;
+            if (radius == mCategoryBlurRadius) return;
+            mCategoryBlurRadius = radius;
             mAppLibraryContent.setRenderEffect(mCategoryBlurRadius > 0f
                     ? RenderEffect.createBlurEffect(mCategoryBlurRadius, mCategoryBlurRadius,
                             Shader.TileMode.CLAMP) : null);
