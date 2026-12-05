@@ -606,7 +606,16 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         return getChildCount() > 0 ? getChildAt(0) : this;
     }
 
+    private void cancelOpenCloseAnimator() {
+        // cancel() also dispatches onAnimationEnd. Invalidate ownership first so an
+        // interrupted close cannot remove the popup twice or run callbacks twice.
+        AnimatorSet previous = mOpenCloseAnimator;
+        mOpenCloseAnimator = null;
+        if (previous != null) previous.cancel();
+    }
+
     protected void animateOpen() {
+        cancelOpenCloseAnimator();
         setVisibility(View.VISIBLE);
         mOpenCloseAnimator = getOpenCloseAnimator(
                         true,
@@ -621,9 +630,10 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         mOpenCloseAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (mOpenCloseAnimator != animation) return;
+                mOpenCloseAnimator = null;
                 setAlpha(1f);
                 announceAccessibilityChanges();
-                mOpenCloseAnimator = null;
             }
         });
         mOpenCloseAnimator.start();
@@ -640,7 +650,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
                 }
                 for (int j = ((ViewGroup) view).getChildCount() - 1; j >= 0; --j) {
                     View childView = ((ViewGroup) view).getChildAt(j);
-                    childView.setAlpha(alphaValues[0]);
+                    if (alphaValues.length > 1) childView.setAlpha(alphaValues[0]);
                     ValueAnimator childFade = ObjectAnimator.ofFloat(childView, ALPHA, alphaValues);
                     childFade.setStartDelay(startDelay);
                     childFade.setDuration(duration);
@@ -656,9 +666,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         if (!mIsOpen) {
             return;
         }
-        if (mOpenCloseAnimator != null) {
-            mOpenCloseAnimator.cancel();
-        }
+        cancelOpenCloseAnimator();
         mIsOpen = false;
 
         mOpenCloseAnimator = getOpenCloseAnimator(
@@ -674,6 +682,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         mOpenCloseAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (mOpenCloseAnimator != animation) return;
                 mOpenCloseAnimator = null;
                 if (mDeferContainerRemoval) {
                     setVisibility(INVISIBLE);
@@ -710,8 +719,9 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
 
         setPivotForOpenCloseAnimation();
 
-        float[] alphaValues = isOpening ? new float[] {0, 1} : new float[] {1, 0};
-        float[] scaleValues = isOpening ? new float[] {0.5f, 1.02f} : new float[] {1f, 0.5f};
+        // A single end value lets ObjectAnimator pick up the current property on close.
+        float[] alphaValues = isOpening ? new float[] {0, 1} : new float[] {0};
+        float[] scaleValues = isOpening ? new float[] {0.5f, 1.02f} : new float[] {0.5f};
         Animator alpha = getAnimatorOfFloat(this, View.ALPHA, fadeDuration, fadeStartDelay,
                 LINEAR, alphaValues);
         Animator arrowAlpha = getAnimatorOfFloat(mArrow, View.ALPHA, fadeDuration, fadeStartDelay,
@@ -764,10 +774,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
      * Closes the popup without animation.
      */
     protected void closeComplete() {
-        if (mOpenCloseAnimator != null) {
-            mOpenCloseAnimator.cancel();
-            mOpenCloseAnimator = null;
-        }
+        cancelOpenCloseAnimator();
         mIsOpen = false;
         mDeferContainerRemoval = false;
         getPopupContainer().removeView(this);

@@ -152,6 +152,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     private @Nullable ObjectAnimator mAlphaAnimator;
 
     private float[] mEntryAnimationRadiusFactors;
+    private AnimatorSet mEntryAnimator;
 
     private final Runnable mHidePaginationRunnable =
             () -> animatePaginationToAlpha(INVISIBLE_ALPHA);
@@ -401,13 +402,16 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
      * {@link #playEntryAnimation()} must be called after this.
      */
     public void prepareEntryAnimation() {
+        cancelEntryAnimation();
         mEntryAnimationRadiusFactors = new float[mNumPages];
         invalidate();
     }
 
     // TODO(b/394355070): Verify Folder Entry Animation works correctly with visual updates
     public void playEntryAnimation() {
-        int count = mEntryAnimationRadiusFactors.length;
+        if (mEntryAnimator != null || mEntryAnimationRadiusFactors == null) return;
+        final float[] radii = mEntryAnimationRadiusFactors;
+        int count = radii.length;
         if (count == 0) {
             mEntryAnimationRadiusFactors = null;
             invalidate();
@@ -422,7 +426,8 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
             anim.addUpdateListener(new AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator animation) {
-                    mEntryAnimationRadiusFactors[index] = (Float) animation.getAnimatedValue();
+                    if (mEntryAnimator != animSet) return;
+                    radii[index] = (Float) animation.getAnimatedValue();
                     invalidate();
                 }
             });
@@ -435,12 +440,34 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (mEntryAnimator != animation) return;
+                mEntryAnimator = null;
                 mEntryAnimationRadiusFactors = null;
                 invalidateOutline();
                 invalidate();
             }
         });
+        mEntryAnimator = animSet;
         animSet.start();
+    }
+
+    /** Discard both a pending entry and any staggered dots from an earlier open. */
+    public void cancelEntryAnimation() {
+        AnimatorSet previous = mEntryAnimator;
+        mEntryAnimator = null;
+        mEntryAnimationRadiusFactors = null;
+        if (previous != null) previous.cancel();
+        invalidateOutline();
+        invalidate();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        mDelayedPaginationFadeHandler.removeCallbacks(mHidePaginationRunnable);
+        cancelEntryAnimation();
+        stopAllAnimations();
+        skipAnimationsToEnd();
+        super.onDetachedFromWindow();
     }
 
     /**
@@ -475,6 +502,9 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
     @Override
     public void setMarkersCount(int numMarkers) {
+        if (mNumPages != numMarkers && mEntryAnimationRadiusFactors != null) {
+            cancelEntryAnimation();
+        }
         mNumPages = numMarkers;
 
         // If the last page gets removed we want to go to the previous page.

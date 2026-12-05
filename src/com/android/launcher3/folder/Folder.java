@@ -89,6 +89,7 @@ import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
 import com.android.launcher3.accessibility.FolderAccessibilityHelper;
+import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.anim.KeyboardInsetAnimationCallback;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
 import com.android.launcher3.config.FeatureFlags;
@@ -667,7 +668,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
             @Override
             public void onAnimationEnd(Animator animation) {
-                mCurrentAnimator = null;
+                if (mCurrentAnimator == animation) mCurrentAnimator = null;
             }
         });
     }
@@ -789,7 +790,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ true);
 
-        animatorSet.addListener(new AnimatorListenerAdapter() {
+        animatorSet.addListener(new AnimationSuccessListener() {
             @Override
             public void onAnimationStart(Animator animation) {
                 // The expanded folder renders its own title in the footer. Hide only the
@@ -800,7 +801,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
 
             @Override
-            public void onAnimationEnd(Animator animation) {
+            public void onAnimationSuccess(Animator animation) {
                 setState(STATE_OPEN);
                 announceAccessibilityChanges();
                 AccessibilityManagerCompat.sendTestProtocolEventToTest(getContext(),
@@ -823,11 +824,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             // Do not update the flag if we are in drag mode. The flag will be updated, when we
             // actually drop the icon.
             final boolean updateAnimationFlag = !mIsDragInProgress;
-            animatorSet.addListener(new AnimatorListenerAdapter() {
+            animatorSet.addListener(new AnimationSuccessListener() {
 
                 @SuppressLint("InlinedApi")
                 @Override
-                public void onAnimationEnd(Animator animation) {
+                public void onAnimationSuccess(Animator animation) {
                     mFolderName.animate().setDuration(FOLDER_NAME_ANIMATION_DURATION)
                             .translationX(0)
                             .setInterpolator(AnimationUtils.loadInterpolator(
@@ -914,6 +915,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     protected void handleClose(boolean animate) {
         mIsOpen = false;
+        mFolderName.animate().cancel();
+        mFolderName.setTranslationX(0f);
+        mPageIndicator.cancelEntryAnimation();
         mContent.setCanAnnouncePageDescriptionForFolder(false);
 
         if (!animate && mCurrentAnimator != null && mCurrentAnimator.isRunning()) {
@@ -954,6 +958,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         int size = getIconsInReadingOrder().size();
         if (size <= 1) {
+            cancelRunningAnimations();
             Log.d(TAG, "Couldn't animate folder closed because there's " + size + " icons");
             closeComplete(false);
             post(this::announceAccessibilityChanges);
