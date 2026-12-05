@@ -59,6 +59,7 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
     private float mDockDistance;
     private int mPage;
     private boolean mTimelineFrozen;
+    private boolean mRebuiltDuringPlayback;
     private boolean mDockGeometryReady;
     private boolean mFinished;
 
@@ -216,12 +217,35 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
     @Override
     public boolean onPreDraw() {
         if (mObserver == null) return true;
+        if (mTimelineFrozen) {
+            // The animator already applied this frame. Layout can still change between
+            // its callback and draw, especially while the display is waking up.
+            if (!isSceneValid()) recoverLayout(mUnlockAmount);
+            return true;
+        }
         if (!isSceneValid() || !collectViews()) {
             reset();
             return true;
         }
         setUnlockAmount(mUnlockAmount);
         return true;
+    }
+
+    private void recoverLayout(float amount) {
+        // Never restart over a gesture, a different page, or a launcher state change.
+        if (!mTimelineFrozen || mRebuiltDuringPlayback || !canAnimate()
+                || mPage != mLauncher.getWorkspace().getNextPage()) {
+            reset();
+            return;
+        }
+        // prepareForUnlock restores the old transforms before sampling new bounds.
+        // Keep the running animator and resume at its current fraction before draw.
+        if (!prepareForUnlock() || !finishPreparation()) {
+            reset();
+            return;
+        }
+        mRebuiltDuringPlayback = true;
+        setUnlockAmount(amount);
     }
 
     private boolean isSceneValid() {
@@ -264,7 +288,7 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
     public void setUnlockAmount(float amount) {
         if (mObserver == null || !Float.isFinite(amount)) return;
         if (!isSceneValid()) {
-            reset();
+            recoverLayout(amount);
             return;
         }
         mUnlockAmount = Utilities.boundToRange(amount, 0f, 1f);
@@ -314,6 +338,7 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
         mDockDistance = 0f;
         mDockDelay = 0;
         mTimelineFrozen = false;
+        mRebuiltDuringPlayback = false;
         mDockGeometryReady = false;
         mFinished = false;
         if (mLauncher.getHotseat() != null) {
