@@ -591,7 +591,7 @@ public class LauncherBackAnimationController {
             }
             mAnimationFinishedCallback = null;
         }
-        if (mScrimAlphaAnimator != null && mScrimAlphaAnimator.isRunning()) {
+        if (mScrimAlphaAnimator != null) {
             mScrimAlphaAnimator.cancel();
             mScrimAlphaAnimator = null;
         }
@@ -610,12 +610,20 @@ public class LauncherBackAnimationController {
         backAnim.addOnAnimCompleteCallback(() -> {
             if (mBackAnimState == backAnim) finishAnimation();
         });
+        // Completion can run synchronously when there are no animation targets.
+        if (mBackAnimState != backAnim) return;
+        if (mScrimAlphaAnimator != null) {
+            ValueAnimator previous = mScrimAlphaAnimator;
+            mScrimAlphaAnimator = null;
+            previous.cancel();
+        }
         if (mScrimLayer == null) {
             // Scrim hasn't been attached yet. Let's attach it.
             addScrimLayer();
         }
         mScrimAlphaAnimator = ValueAnimator.ofFloat(1, 0);
         mScrimAlphaAnimator.addUpdateListener(animation -> {
+            if (animation != mScrimAlphaAnimator) return;
             float value = (Float) animation.getAnimatedValue();
             if (mScrimLayer != null && mScrimLayer.isValid()) {
                 mTransaction.setAlpha(mScrimLayer, value * mScrimAlpha);
@@ -626,6 +634,8 @@ public class LauncherBackAnimationController {
         mScrimAlphaAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (animation != mScrimAlphaAnimator) return;
+                mScrimAlphaAnimator = null;
                 resetScrim();
             }
         });

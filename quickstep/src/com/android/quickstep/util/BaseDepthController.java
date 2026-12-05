@@ -111,6 +111,8 @@ public class BaseDepthController {
     @Nullable private IBinder mWallpaperWindowToken;
     private boolean mDisposed;
     private boolean mWallpaperZoomSuppressed;
+    private boolean mWallpaperZoomEnabled;
+    private boolean mAlternativeWallpaperZoom;
     @Nullable private ValueAnimator mWallpaperZoomHandoffAnimator;
     private float mWallpaperZoomHandoffTarget;
     private float mAppAnimationBlur = -1f;
@@ -174,6 +176,7 @@ public class BaseDepthController {
         }
         mMaxBlurRadius = LauncherPrefs.BLUR_DEPTH.get(mActivity);
         mWallpaperManager = activity.getSystemService(WallpaperManager.class);
+        readWallpaperPreferences();
 
         MultiPropertyFactory<BaseDepthController> depthProperty =
                 new MultiPropertyFactory<>(this, DEPTH, DEPTH_INDEX_COUNT, Float::max);
@@ -320,10 +323,19 @@ public class BaseDepthController {
 
     protected void onInvalidSurface() { }
 
+    private void readWallpaperPreferences() {
+        mWallpaperZoomEnabled = LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity);
+        mAlternativeWallpaperZoom = LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.get(mActivity);
+    }
+
     private void onPreferenceChanged(String key) {
         if (LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.getSharedPrefKey().equals(key)
                 || LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.getSharedPrefKey().equals(key)) {
-            mActivity.getMainExecutor().execute(() -> applyWallpaperZoom(/* force */ true));
+            mActivity.getMainExecutor().execute(() -> {
+                if (mDisposed) return;
+                readWallpaperPreferences();
+                applyWallpaperZoom(/* force */ true);
+            });
         }
     }
 
@@ -389,8 +401,8 @@ public class BaseDepthController {
                 ? 0f
                 : mapDepthToWallpaperZoom(
                         depth,
-                        LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity),
-                        LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.get(mActivity));
+                        mWallpaperZoomEnabled,
+                        mAlternativeWallpaperZoom);
     }
 
     /**
@@ -402,14 +414,14 @@ public class BaseDepthController {
         return !mWallpaperZoomSuppressed && mLastWallpaperZoom >= 0f && root != null
                 && mWallpaperWindowToken != null
                 && root.getWindowToken() == mWallpaperWindowToken
-                && LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity);
+                && mWallpaperZoomEnabled;
     }
 
     public float getWallpaperAnimationStartDepth(float fallback) {
         if (!hasAppliedWallpaperZoom()) {
             return fallback;
         }
-        float depth = LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.get(mActivity)
+        float depth = mAlternativeWallpaperZoom
                 ? 1f - mLastWallpaperZoom : mLastWallpaperZoom;
         if (mCosWallpaperMotion) {
             depth *= Math.max(0.01f, LauncherState.BACKGROUND_APP.getDepth(mLauncher));
@@ -460,6 +472,8 @@ public class BaseDepthController {
     }
 
     protected void onWallpaperWindowDetached() {
+        // A detached surface may never receive the last blur frame.
+        setEarlyWakeup(false);
         mAppWallpaperLaunchHandoffOwner = null;
         ValueAnimator appAnimator = mAppWallpaperAnimator;
         mAppWallpaperAnimator = null;
@@ -618,14 +632,16 @@ public class BaseDepthController {
      * @param start whether to start or end the early wakeup.
      */
     protected void setEarlyWakeup(@NonNull SurfaceControl.Transaction transaction, boolean start) {
-        if (mInEarlyWakeUp == start) {
+        if (mInEarlyWakeUp == start || (start && mDisposed)) {
             return;
         }
         if (DEBUG) Log.d(TAG, "setEarlyWakeup: " + start);
         if (start) {
             Trace.instantForTrack(TRACE_TAG_APP, TAG, "notifyRendererForGpuLoadUp");
-            mActivity.getRootView().getViewRootImpl().notifyRendererForGpuLoadUp("applyBlur");
-            mActivity.getRootView().getViewRootImpl().notifyRendererOfExpensiveFrame("applyBlur");
+            View root = mActivity.getRootView();
+            if (root == null || root.getViewRootImpl() == null) return;
+            root.getViewRootImpl().notifyRendererForGpuLoadUp("applyBlur");
+            root.getViewRootImpl().notifyRendererOfExpensiveFrame("applyBlur");
             transaction.setEarlyWakeupStart(mEarlyWakeupInfo);
         } else {
             transaction.setEarlyWakeupEnd(mEarlyWakeupInfo);
