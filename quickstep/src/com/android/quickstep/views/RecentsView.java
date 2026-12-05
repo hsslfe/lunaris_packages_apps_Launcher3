@@ -641,6 +641,7 @@ public abstract class RecentsView<
     private final int mTintingColor;
     @Nullable
     private ObjectAnimator mTintingAnimator;
+    private float mTintTarget;
 
     private int mOverScrollShift = 0;
     private long mScrollLastHapticTimestamp;
@@ -1352,6 +1353,13 @@ public abstract class RecentsView<
 
     @Override
     protected void onDetachedFromWindow() {
+        // Settle owned properties before pooling or reattaching this overview.
+        if (mTintingAnimator != null && mTintingAnimator.isStarted()) mTintingAnimator.end();
+        if (mActionsViewAlphaAnimator != null && mActionsViewAlphaAnimator.isStarted()) {
+            mActionsViewAlphaAnimator.end();
+        }
+        mTintingAnimator = null;
+        mActionsViewAlphaAnimator = null;
         super.onDetachedFromWindow();
 
         updateTaskStackListenerState();
@@ -2696,13 +2704,8 @@ public abstract class RecentsView<
     protected void updateActionsViewFocusedScroll() {
         if (showAsGrid()) {
             float actionsViewAlphaValue = isFocusedTaskInExpectedScrollPosition() ? 1 : 0;
-            // If animation is already in progress towards the same end value, do not restart.
-            if (mActionsViewAlphaAnimator == null || !mActionsViewAlphaAnimator.isStarted()
-                    || (mActionsViewAlphaAnimator.isStarted()
-                    && mActionsViewAlphaAnimatorFinalValue != actionsViewAlphaValue)) {
-                animateActionsViewAlpha(actionsViewAlphaValue,
-                        DEFAULT_ACTIONS_VIEW_ALPHA_ANIMATION_DURATION);
-            }
+            animateActionsViewAlpha(actionsViewAlphaValue,
+                    DEFAULT_ACTIONS_VIEW_ALPHA_ANIMATION_DURATION);
         }
     }
 
@@ -2711,6 +2714,11 @@ public abstract class RecentsView<
     }
 
     private void animateActionsViewAlpha(float alphaValue, long duration) {
+        if (mActionsViewAlphaAnimator != null && mActionsViewAlphaAnimator.isStarted()) {
+            if (mActionsViewAlphaAnimatorFinalValue == alphaValue) return;
+            mActionsViewAlphaAnimator.cancel();
+        }
+        if (mActionsView.getVisibilityAlpha().value == alphaValue) return;
         mActionsViewAlphaAnimator = ObjectAnimator.ofFloat(mActionsView.getVisibilityAlpha(),
                 AnimatedFloat.VALUE, alphaValue);
         mActionsViewAlphaAnimatorFinalValue = alphaValue;
@@ -6966,16 +6974,14 @@ public abstract class RecentsView<
      * tasks to be dimmed while other elements in the recents view are left alone.
      */
     public void showForegroundScrim(boolean show) {
-        if (!show && mColorTint == 0) {
-            if (mTintingAnimator != null) {
-                mTintingAnimator.cancel();
-                mTintingAnimator = null;
-            }
-            return;
+        float target = show ? FOREGROUND_SCRIM_TINT : 0f;
+        if (mTintingAnimator != null && mTintingAnimator.isStarted()) {
+            if (mTintTarget == target) return;
+            mTintingAnimator.cancel();
         }
-
-        mTintingAnimator = ObjectAnimator.ofFloat(this, COLOR_TINT,
-                show ? FOREGROUND_SCRIM_TINT : 0f);
+        if (mColorTint == target) return;
+        mTintTarget = target;
+        mTintingAnimator = ObjectAnimator.ofFloat(this, COLOR_TINT, target);
         mTintingAnimator.setAutoCancel(true);
         mTintingAnimator.start();
     }
