@@ -29,6 +29,8 @@ import com.android.launcher3.util.MultiTranslateDelegate
 import com.android.launcher3.util.MultiTranslateDelegate.INDEX_REORDER_BOUNCE_OFFSET
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.TestActivityContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -109,6 +111,23 @@ class ReorderPreviewAnimationTest {
         assert(currentValue == valueToMatch) {
             "The value of the animation $currentValue at $animationTime time (milliseconds) doesn't match the given value $valueToMatch"
         }
+    }
+
+    @Test
+    fun resetImmediatelyRestoresPreviewWithoutStartingReturnAnimation() {
+        val child = Mock(app)
+        val preview = ReorderPreviewAnimation(
+            child, ReorderPreviewAnimation.MODE_PREVIEW, 3, 3, 1, 7, 1, 1,
+            CellLayout.REORDER_PREVIEW_MAGNITUDE,
+            uiContext.createCellLayout(100, 100, false),
+            ArrayMap<Reorderable, ReorderPreviewAnimation<Mock>>(),
+        )
+        preview.animator.startDelay = 0
+        preview.animator.currentPlayTime = PREVIEW_DURATION.toLong() / 2
+        preview.resetImmediately()
+        preview.resetImmediately()
+        assertFalse(preview.animator.isStarted)
+        assertEquals(AnimationValues(0, 0, 100), child.toAnimationValues())
     }
 
     @Test

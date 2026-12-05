@@ -1478,6 +1478,15 @@ public class CellLayout extends ViewGroup {
         }
     }
 
+    @Override
+    protected void onDetachedFromWindow() {
+        for (int i = mShakeAnimators.size() - 1; i >= 0; i--) {
+            mShakeAnimators.valueAt(i).resetImmediately();
+        }
+        mShakeAnimators.clear();
+        super.onDetachedFromWindow();
+    }
+
     private void completeAndClearReorderPreviewAnimations() {
         for (ReorderPreviewAnimation a: mShakeAnimators.values()) {
             a.finishAnimation();

@@ -61,7 +61,9 @@ class ReorderPreviewAnimation<T>(
     private var initDeltaY =
         child.getTranslateDelegate().getTranslationY(INDEX_REORDER_BOUNCE_OFFSET).value
     private var initScale = child.getReorderBounceScale()
-    private val finalScale = CellLayout.DEFAULT_SCALE - CHILD_DIVIDEND / child.width * initScale
+    private val finalScale =
+        if (child.width > 0) CellLayout.DEFAULT_SCALE - CHILD_DIVIDEND / child.width * initScale
+        else CellLayout.DEFAULT_SCALE
 
     private val dir = if (mode == MODE_HINT) -1 else 1
     var animator: ValueAnimator =
@@ -142,6 +144,13 @@ class ReorderPreviewAnimation<T>(
 
     private fun cancel() {
         animator.cancel()
+    }
+
+    /** A detached workspace has no frames on which to play the return animation. */
+    fun resetImmediately() {
+        animator.cancel()
+        child.getTranslateDelegate().setTranslation(INDEX_REORDER_BOUNCE_OFFSET, 0f, 0f)
+        child.setReorderBounceScale(CellLayout.DEFAULT_SCALE)
     }
 
     /** Smoothly returns the item to its baseline position / scale */
