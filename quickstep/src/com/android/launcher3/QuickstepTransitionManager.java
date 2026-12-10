@@ -550,14 +550,18 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             @NonNull RemoteAnimationTarget[] wallpaperTargets,
             @NonNull RemoteAnimationTarget[] nonAppTargets,
             boolean launcherClosing) {
-        // Set the state animation first so that any state listeners are called
-        // before our internal listeners.
+        // Capture the wallpaper before cancellation/reapplyState can reset depth to NORMAL.
+        // Both the state manager and the content animator below can cancel a running reveal.
+        if (launcherClosing && !areAllTargetsTranslucent(appTargets)) {
+            mLauncher.getDepthController().prepareAppWallpaperLaunchHandoff(anim);
+        }
+        // Keep state listener ordering unchanged.
         mLauncher.getStateManager().setCurrentAnimation(anim);
 
         // Note: the targetBounds are relative to the launcher
         int startDelay = getSingleFrameMs(mLauncher);
         Animator windowAnimator = getOpeningWindowAnimators(
-                v, appTargets, wallpaperTargets, nonAppTargets, launcherClosing);
+                v, appTargets, wallpaperTargets, nonAppTargets, launcherClosing, anim);
         windowAnimator.setStartDelay(startDelay);
         anim.play(windowAnimator);
         if (launcherClosing) {
@@ -585,9 +589,12 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             @NonNull RemoteAnimationTarget[] wallpaperTargets,
             @NonNull RemoteAnimationTarget[] nonAppTargets,
             boolean launcherClosing) {
+        if (launcherClosing && !areAllTargetsTranslucent(appTargets)) {
+            mLauncher.getDepthController().prepareAppWallpaperLaunchHandoff(anim);
+        }
         mLauncher.getStateManager().setCurrentAnimation(anim);
         anim.play(getOpeningWindowAnimatorsForWidget(
-                v, appTargets, wallpaperTargets, nonAppTargets, launcherClosing));
+                v, appTargets, wallpaperTargets, nonAppTargets, launcherClosing, anim));
     }
 
     /**
@@ -786,7 +793,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             RemoteAnimationTarget[] appTargets,
             RemoteAnimationTarget[] wallpaperTargets,
             RemoteAnimationTarget[] nonAppTargets,
-            boolean launcherClosing) {
+            boolean launcherClosing, Animator launchOwner) {
         RemoteAnimationTargets openingTargets = new RemoteAnimationTargets(appTargets,
                 wallpaperTargets, nonAppTargets, MODE_OPENING);
         int rotationChange = getRotationChange(appTargets);
@@ -1120,7 +1127,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         if (appTargetsAreTranslucent || !launcherClosing) {
             animatorSet.play(appAnimator);
         } else {
-            animatorSet.playTogether(appAnimator, getBackgroundAnimator(scrimLayer != null));
+            animatorSet.playTogether(appAnimator, getBackgroundAnimator(scrimLayer != null, launchOwner));
         }
         return animatorSet;
     }
@@ -1132,7 +1139,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     private Animator getOpeningWindowAnimatorsForWidget(LauncherAppWidgetHostView v,
             RemoteAnimationTarget[] appTargets,
             RemoteAnimationTarget[] wallpaperTargets,
-            RemoteAnimationTarget[] nonAppTargets, boolean launcherClosing) {
+            RemoteAnimationTarget[] nonAppTargets, boolean launcherClosing, Animator launchOwner) {
         Rect windowTargetBounds = getWindowTargetBounds(appTargets, getRotationChange(appTargets));
         boolean appTargetsAreTranslucent = areAllTargetsTranslucent(appTargets);
 
@@ -1279,7 +1286,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         if (appTargetsAreTranslucent || !launcherClosing) {
             animatorSet.play(appAnimator);
         } else {
-            animatorSet.playTogether(appAnimator, getBackgroundAnimator(scrimLayer != null));
+            animatorSet.playTogether(appAnimator,
+                    getBackgroundAnimator(scrimLayer != null, launchOwner));
         }
         return animatorSet;
     }
@@ -1356,7 +1364,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     }
 
     /** Returns animator that controls depth/blur of the background during app/widget opening. */
-    private Animator getBackgroundAnimator(boolean scrimHandlesBlur) {
+    private Animator getBackgroundAnimator(boolean scrimHandlesBlur, Animator launchOwner) {
         boolean skipLauncherBlur = Flags.allAppsBlur() && !scrimHandlesBlur;
         boolean appLaunchBlurEnabled = isAppLaunchBlurEnabled();
 
@@ -1415,7 +1423,13 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }));
         }
 
-        return backgroundRadiusAnim;
+        // Keep the original depth/blur animation. Wallpaper motion has its own owner so
+        // state resets cannot become visible before the delayed app-opening animator starts.
+        AnimatorSet result = new AnimatorSet();
+        result.playTogether(backgroundRadiusAnim, depthController.animateAppWallpaperDepth(
+                depthController.stateDepth.getValue(), BACKGROUND_APP.getDepth(mLauncher),
+                backgroundRadiusAnim.getDuration(), backgroundRadiusAnim.getInterpolator(), launchOwner));
+        return result;
     }
 
     /**

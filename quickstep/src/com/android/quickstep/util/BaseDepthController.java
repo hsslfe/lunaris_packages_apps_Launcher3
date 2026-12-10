@@ -20,6 +20,8 @@ import static android.os.Trace.TRACE_TAG_APP;
 import static com.android.launcher3.Flags.enableOverviewBackgroundWallpaperBlur;
 
 import android.animation.Animator;
+import android.view.Choreographer;
+import android.animation.TimeInterpolator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.WallpaperManager;
@@ -103,7 +105,15 @@ public class BaseDepthController {
     protected boolean mCrossWindowBlursEnabled;
 
     private float mLastWallpaperZoom = -1f;
-    private float mLastWallpaperDepth = Float.NaN;
+    private float mRawWallpaperDepth;
+    private float mPendingWallpaperZoom;
+    private boolean mPendingWallpaperZoomForce;
+    private boolean mWallpaperZoomPosted;
+    private final Runnable mApplyWallpaperZoom = this::flushWallpaperZoom;
+    private float mAppWallpaperDepth = Float.NaN;
+    @Nullable private ValueAnimator mAppWallpaperAnimator;
+    @Nullable private Animator mAppWallpaperLaunchHandoffOwner;
+    private float mAppWallpaperLaunchHandoffDepth;
     @Nullable private IBinder mWallpaperWindowToken;
     private boolean mDisposed;
     private boolean mWallpaperZoomSuppressed;
@@ -228,6 +238,79 @@ public class BaseDepthController {
         return mPauseBlurs;
     }
 
+    /**
+     * Capture the displayed wallpaper depth before StateManager or workspace cleanup cancels
+     * the outgoing reveal. The next launch may start on a later frame, so simply coalescing
+     * writes within a single traversal is not sufficient.
+     *
+     * The hold belongs to this specific launch: cancellation before its child starts must
+     * release it, and callbacks from an older launch must not release a newer hold.
+     */
+    public void prepareAppWallpaperLaunchHandoff(Animator owner) {
+        if (mDisposed || !hasAppliedWallpaperZoom()) {
+            return;
+        }
+        mAppWallpaperLaunchHandoffDepth = getWallpaperAnimationStartDepth(mRawWallpaperDepth);
+        mAppWallpaperLaunchHandoffOwner = owner;
+        owner.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mAppWallpaperLaunchHandoffOwner == owner) {
+                    mAppWallpaperLaunchHandoffOwner = null;
+                    applyWallpaperZoom(false);
+                }
+                owner.removeListener(this);
+            }
+        });
+        // Replace any reset already queued for traversal with the held visual depth.
+        applyWallpaperZoom(false);
+    }
+
+    public Animator animateAppWallpaperDepth(float from, float to, long duration,
+            TimeInterpolator interpolator, @Nullable Animator launchOwner) {
+        float startDepth = getWallpaperAnimationStartDepth(from);
+        ValueAnimator animator = ValueAnimator.ofFloat(startDepth, to);
+        animator.setDuration(duration);
+        animator.setInterpolator(interpolator);
+        animator.addUpdateListener(value -> {
+            if (mAppWallpaperAnimator != animator) return;
+            mAppWallpaperDepth = (Float) value.getAnimatedValue();
+            applyWallpaperZoom(false);
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationStart(Animator animation) {
+                if (mDisposed || (mAppWallpaperLaunchHandoffOwner != null
+                        && mAppWallpaperLaunchHandoffOwner != launchOwner)) {
+                    // A delayed callback from the outgoing animation cannot steal the hold.
+                    return;
+                }
+                float currentDepth = mAppWallpaperLaunchHandoffOwner != null
+                        ? mAppWallpaperLaunchHandoffDepth
+                        : getWallpaperAnimationStartDepth(startDepth);
+                ValueAnimator previous = mAppWallpaperAnimator;
+                mAppWallpaperAnimator = animator;
+                mAppWallpaperDepth = currentDepth;
+                mAppWallpaperLaunchHandoffOwner = null;
+                // Install the new owner before cancelling the previous one. Its end callback
+                // must never expose the nominal state depth between two wallpaper animators.
+                if (previous != null && previous != animator) previous.cancel();
+                animator.setFloatValues(currentDepth, to);
+                applyWallpaperZoom(false);
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mAppWallpaperAnimator == animation) {
+                    mAppWallpaperAnimator = null;
+                    mAppWallpaperDepth = Float.NaN;
+                    applyWallpaperZoom(false);
+                }
+            }
+        });
+        return animator;
+    }
+
     protected void onInvalidSurface() { }
 
     private void onPreferenceChanged(String key) {
@@ -289,13 +372,13 @@ public class BaseDepthController {
             }
         }
         cancelWallpaperZoomHandoff();
-        if (submitWallpaperZoom(zoom, force)) {
-            mLastWallpaperDepth = rawDepth;
-        }
+        submitWallpaperZoom(zoom, force);
     }
 
     private float getCurrentRawWallpaperDepth() {
-        return mDepth;
+        if (mAppWallpaperLaunchHandoffOwner != null) return mAppWallpaperLaunchHandoffDepth;
+        return Float.isNaN(mAppWallpaperDepth) ? mRawWallpaperDepth
+                : Math.max(mAppWallpaperDepth, widgetDepth.getValue());
     }
 
     private float getWallpaperZoom(float rawDepth) {
@@ -307,17 +390,58 @@ public class BaseDepthController {
                         mAlternativeWallpaperZooming);
     }
 
-    private boolean submitWallpaperZoom(float zoom, boolean force) {
+    /**
+     * Start a replacement animation at the last zoom actually sent for this window, rather
+     * than the nominal depth of a launcher state that may not have finished animating.
+     */
+    private boolean hasAppliedWallpaperZoom() {
+        View root = mActivity.getRootView();
+        return !mWallpaperZoomSuppressed && mLastWallpaperZoom >= 0f && root != null
+                && mWallpaperWindowToken != null
+                && root.getWindowToken() == mWallpaperWindowToken
+                && mAllowWallpaperZooming;
+    }
+
+    public float getWallpaperAnimationStartDepth(float fallback) {
+        if (!hasAppliedWallpaperZoom()) {
+            return fallback;
+        }
+        float depth = mAlternativeWallpaperZooming
+                ? 1f - mLastWallpaperZoom : mLastWallpaperZoom;
+        return Utilities.boundToRange(depth, 0f, 1f);
+    }
+
+    private void submitWallpaperZoom(float zoom, boolean force) {
         if (mDisposed) {
-            return false;
+            return;
+        }
+        // State changes, animator cancellation and blur cleanup can all write depth during
+        // one animation pulse. Publish only the final zoom, after animation callbacks and
+        // before traversal, so an intermediate reset cannot reach the wallpaper surface.
+        mPendingWallpaperZoom = Utilities.boundToRange(zoom, 0f, 1f);
+        mPendingWallpaperZoomForce |= force;
+        if (!mWallpaperZoomPosted) {
+            mWallpaperZoomPosted = true;
+            Choreographer.getInstance().postCallback(
+                    Choreographer.CALLBACK_TRAVERSAL, mApplyWallpaperZoom, null);
+        }
+    }
+
+    private void flushWallpaperZoom() {
+        mWallpaperZoomPosted = false;
+        float zoom = mPendingWallpaperZoom;
+        boolean force = mPendingWallpaperZoomForce;
+        mPendingWallpaperZoomForce = false;
+        if (mDisposed) {
+            return;
         }
         View rootView = mActivity.getRootView();
         if (rootView == null) {
-            return false;
+            return;
         }
         IBinder windowToken = rootView.getWindowToken();
         if (windowToken == null) {
-            return false;
+            return;
         }
 
         boolean atEndpoint = zoom == 0f || zoom == 1f
@@ -331,14 +455,23 @@ public class BaseDepthController {
             mLastWallpaperZoom = zoom;
             mWallpaperWindowToken = windowToken;
         }
-        return true;
     }
 
     protected void onWallpaperWindowDetached() {
+        mAppWallpaperLaunchHandoffOwner = null;
+        ValueAnimator appAnimator = mAppWallpaperAnimator;
+        mAppWallpaperAnimator = null;
+        mAppWallpaperDepth = Float.NaN;
+        if (appAnimator != null) appAnimator.cancel();
         cancelWallpaperZoomHandoff();
+        if (mWallpaperZoomPosted) {
+            Choreographer.getInstance().removeCallbacks(
+                    Choreographer.CALLBACK_TRAVERSAL, mApplyWallpaperZoom, null);
+            mWallpaperZoomPosted = false;
+        }
+        mPendingWallpaperZoomForce = false;
         mWallpaperWindowToken = null;
         mLastWallpaperZoom = -1f;
-        mLastWallpaperDepth = Float.NaN;
     }
 
     private void animateWallpaperZoomHandoff() {
@@ -348,9 +481,7 @@ public class BaseDepthController {
         float targetZoom = getWallpaperZoom(rawDepth);
         float startZoom = mLastWallpaperZoom < 0f ? targetZoom : mLastWallpaperZoom;
         if (Float.compare(startZoom, targetZoom) == 0) {
-            if (submitWallpaperZoom(targetZoom, /* force */ true) && !mWallpaperZoomSuppressed) {
-                mLastWallpaperDepth = rawDepth;
-            }
+            submitWallpaperZoom(targetZoom, /* force */ true);
             return;
         }
 
@@ -370,9 +501,7 @@ public class BaseDepthController {
                 float liveTargetZoom = getWallpaperZoom(liveRawDepth);
                 if (!isBetweenCurrentAndHandoffTarget(liveTargetZoom, animatedZoom)) {
                     cancelWallpaperZoomHandoff();
-                    if (submitWallpaperZoom(liveTargetZoom, /* force */ false)) {
-                        mLastWallpaperDepth = liveRawDepth;
-                    }
+                    submitWallpaperZoom(liveTargetZoom, /* force */ false);
                     return;
                 }
             }
@@ -567,6 +696,8 @@ public class BaseDepthController {
 
     private void setDepth(float depth) {
         depth = Utilities.boundToRange(depth, 0, 1);
+        boolean wallpaperDepthChanged = Float.compare(mRawWallpaperDepth, depth) != 0;
+        mRawWallpaperDepth = depth;
         // Depth of the Launcher state we are in or transitioning to.
         float targetStateDepth = getTargetStateDepth();
         float backgroundAppDepth = getBackgroundAppDepth();
@@ -582,6 +713,7 @@ public class BaseDepthController {
             depthF = Math.round(depth * DEPTH_QUANTIZATION) / DEPTH_QUANTIZATION;
         }
         if (Float.compare(mDepth, depthF) == 0) {
+            if (wallpaperDepthChanged) applyWallpaperZoom(false);
             return;
         }
         mDepth = depthF;
