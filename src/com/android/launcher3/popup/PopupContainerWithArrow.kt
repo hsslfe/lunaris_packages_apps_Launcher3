@@ -28,6 +28,8 @@ import android.view.View
 import android.view.View.OnClickListener
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import androidx.annotation.LayoutRes
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.DragSource
@@ -92,6 +94,7 @@ private constructor(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (scrollContent != null) return false
         if (ev.action == MotionEvent.ACTION_DOWN) {
             interceptTouchDown[ev.x] = ev.y
         }
@@ -318,21 +321,35 @@ private constructor(
         updateHiddenShortcuts()
     }
 
-    override fun getTargetObjectLocation(outPos: Rect) {
-        if (originalIcon.isMultiSpan) {
-            popupContainer.getDescendantRectRelativeToSelf(originalView, outPos)
-            val bgBounds = originalIcon.multiSpanBackgroundBounds
-            val scale = originalView.scaleX
-            val viewLeft = outPos.left
-            val viewTop = outPos.top
-            outPos.left = viewLeft + Math.round(bgBounds.left * scale)
-            outPos.top = viewTop + Math.round(bgBounds.top * scale)
-            outPos.right = viewLeft + Math.round(bgBounds.right * scale)
-            outPos.bottom = viewTop + Math.round(bgBounds.bottom * scale)
-            return
+    private var scrollContent: LinearLayout? = null
+
+    override fun orientAboutObject() {
+        val anchor = Rect()
+        getTargetObjectLocation(anchor)
+        val layer = popupContainer
+        val gap = mArrowHeight + mArrowOffsetVertical + extraVerticalOffset
+        val above = anchor.top - layer.insets.top
+        val below = layer.height - layer.insets.bottom - anchor.bottom
+        val available = max(above, below) - gap - paddingTop - paddingBottom
+        measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val margins = (childCount - 1).coerceAtLeast(0) * mChildContainerMargin
+        if (available > 0 && measuredHeight + margins > available && scrollContent == null) {
+            val rows = LinearLayout(context).apply { orientation = VERTICAL }
+            while (childCount > 0) {
+                val row = getChildAt(0)
+                removeViewAt(0)
+                rows.addView(row)
+            }
+            scrollContent = rows
+            val scroll = ScrollView(context)
+            scroll.addView(rows)
+            addView(scroll, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, available))
         }
-        super.getTargetObjectLocation(outPos)
-        outPos.bottom = outPos.top + (originalIcon.icon?.bounds?.height() ?: originalView.height)
+        super.orientAboutObject()
+    }
+
+    override fun assignMarginsAndBackgrounds(viewGroup: ViewGroup) {
+        super.assignMarginsAndBackgrounds(scrollContent ?: viewGroup)
     }
 
     private fun updateHiddenShortcuts() {

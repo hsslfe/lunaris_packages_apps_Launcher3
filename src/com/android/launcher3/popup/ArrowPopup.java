@@ -499,7 +499,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         // Open above icon if there is room.
         int iconHeight = mTempRect.height();
         int y = mTempRect.top - height;
-        mIsAboveIcon = y > dragLayer.getTop() + insets.top;
+        mIsAboveIcon = y >= insets.top;
         if (!mIsAboveIcon) {
             y = mTempRect.top + iconHeight + extraVerticalSpace;
             height -= extraVerticalSpace;

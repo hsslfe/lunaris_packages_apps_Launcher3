@@ -18,14 +18,17 @@ package com.android.launcher3.popup
 
 import android.content.Context
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.CallSuper
 import com.android.launcher3.AbstractFloatingView
+import com.android.launcher3.BubbleTextView
 import com.android.launcher3.DragSource
 import com.android.launcher3.DropTarget.DragObject
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.model.data.ItemInfo
@@ -70,6 +73,15 @@ open class PopupContainer<T>(context: Context?, val originalView: View, val item
 
     @CallSuper
     override fun getTargetObjectLocation(outPos: Rect) {
+        if (originalView is BubbleTextView) {
+            originalView.getIconBounds(outPos)
+            val bounds = RectF()
+            Utilities.getBoundsForViewInDragLayer(
+                popupContainer, originalView, outPos, false, null, bounds
+            )
+            bounds.roundOut(outPos)
+            return
+        }
         popupContainer.getDescendantRectRelativeToSelf(originalView, outPos)
         outPos.top += originalView.paddingTop
         outPos.left += originalView.paddingLeft
