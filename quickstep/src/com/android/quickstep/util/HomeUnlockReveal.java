@@ -288,12 +288,9 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
 
     public void setUnlockAmount(float amount) {
         if (mObserver == null || !Float.isFinite(amount)) return;
-        if (!isSceneValid()) {
-            reset();
-            return;
-        }
+        // Pre-draw validates the layout and restores a changed scene before it is displayed.
         mUnlockAmount = Utilities.boundToRange(amount, 0f, 1f);
-        double seconds = Math.round(mDuration * mUnlockAmount * 1000) / 1000.0;
+        double seconds = mDuration * mUnlockAmount;
         mFinished = true;
         for (int i = 0; i < mItemSprings.size(); i++) {
             SpringState spring = mItemSprings.valueAt(i);
@@ -442,7 +439,8 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
         private final float mTranslationX;
         private final float mTranslationY;
         private final float mWidgetScale;
-        private final MultiTranslateDelegate mTranslateDelegate;
+        private final MultiProperty mItemTranslationX;
+        private final MultiProperty mItemTranslationY;
         private final MultiProperty mAlphaChannel;
         private final MultiProperty mTranslationXChannel;
         private final CosUnlockAnimationSpec.Item mItem;
@@ -464,14 +462,17 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
             mScaleY = view.getScaleY();
             mWidgetScale = view instanceof NavigableAppWidgetHostView widget
                     ? widget.getScaleToFit() : 1f;
-            mTranslateDelegate = view instanceof Reorderable reorderable
+            MultiTranslateDelegate delegate = view instanceof Reorderable reorderable
                     ? reorderable.getTranslateDelegate() : null;
+            mItemTranslationX = delegate == null ? null
+                    : delegate.getTranslationX(INDEX_WORKSPACE_UNLOCK_ANIM);
+            mItemTranslationY = delegate == null ? null
+                    : delegate.getTranslationY(INDEX_WORKSPACE_UNLOCK_ANIM);
             mTranslationX = translationXChannel != null ? translationXChannel.getValue()
-                    : mTranslateDelegate == null ? view.getTranslationX()
-                            : mTranslateDelegate.getTranslationX(INDEX_WORKSPACE_UNLOCK_ANIM)
-                                    .getValue();
-            mTranslationY = mTranslateDelegate == null ? view.getTranslationY()
-                    : mTranslateDelegate.getTranslationY(INDEX_WORKSPACE_UNLOCK_ANIM).getValue();
+                    : mItemTranslationX == null ? view.getTranslationX()
+                            : mItemTranslationX.getValue();
+            mTranslationY = mItemTranslationY == null ? view.getTranslationY()
+                    : mItemTranslationY.getValue();
             mDockX = dockX;
             mDockY = dockY;
             mLayout = new LayoutState(view);
@@ -526,13 +527,9 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
         private boolean setTranslation(float x, float y) {
             float translationX = mTranslationX + x;
             float translationY = mTranslationY + y;
-            if (mTranslateDelegate != null) {
-                boolean changedX = setChannelValue(
-                        mTranslateDelegate.getTranslationX(INDEX_WORKSPACE_UNLOCK_ANIM),
-                        translationX);
-                boolean changedY = setChannelValue(
-                        mTranslateDelegate.getTranslationY(INDEX_WORKSPACE_UNLOCK_ANIM),
-                        translationY);
+            if (mItemTranslationX != null) {
+                boolean changedX = setChannelValue(mItemTranslationX, translationX);
+                boolean changedY = setChannelValue(mItemTranslationY, translationY);
                 return changedX || changedY;
             }
             boolean changed = false;
