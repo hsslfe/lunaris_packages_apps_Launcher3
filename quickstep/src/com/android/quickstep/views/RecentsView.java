@@ -281,7 +281,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 /**
  * A list of recent tasks.
@@ -2818,7 +2817,9 @@ public abstract class RecentsView<
         }
 
         int lowerIndex, upperIndex, visibleStart, visibleEnd;
-        if (showAsGrid()) {
+        final boolean grid = showAsGrid();
+        final boolean stack = !grid && isStackRecentsStyleActive();
+        if (grid) {
             int screenStart = getPagedOrientationHandler().getPrimaryScroll(this);
             int pageOrientedSize = getPagedOrientationHandler().getMeasuredSize(this);
             // For GRID_ONLY_OVERVIEW, use +/- 1 task column as visible area for preloading
@@ -2837,45 +2838,40 @@ public abstract class RecentsView<
             visibleStart = visibleEnd = 0;
         }
 
-        List<Integer> visibleTaskIds = new ArrayList<>();
+        List<Integer> visibleTaskIds = enableRefactorTaskThumbnail() ? new ArrayList<>() : null;
+        TaskView gestureTask = isGestureActive() ? getRunningTaskView() : null;
         // Update the task data for the in/visible children
-        getTaskViews().forEachWithIndexInParent((index, taskView) -> {
+        for (int index = 0; index < getChildCount(); index++) {
+            if (!(getChildAt(index) instanceof TaskView taskView)) continue;
             List<TaskContainer> containers = taskView.getTaskContainers();
             if (containers.isEmpty()) {
-                return;
+                continue;
             }
             boolean visible;
-            if (showAsGrid()) {
+            if (grid) {
                 visible = isTaskViewWithinBounds(taskView, visibleStart, visibleEnd,
                         mTaskViewsDismissPrimaryTranslations.getOrDefault(taskView, 0));
             } else {
                 visible = (index >= lowerIndex && index <= upperIndex)
-                        || (isStackRecentsStyleActive() && isStackTaskWithinBounds(taskView));
+                        || (stack && isStackTaskWithinBounds(taskView));
             }
             if (visible) {
-                // Default update all non-null tasks, then remove running ones
-                List<Task> tasksToUpdate = containers.stream()
-                        .map(TaskContainer::getTask)
-                        .collect(Collectors.toCollection(ArrayList::new));
-                if (enableRefactorTaskThumbnail()) {
-                    visibleTaskIds.addAll(
-                            tasksToUpdate.stream().map((task) -> task.key.id).toList());
-                }
-                if (tasksToUpdate.isEmpty()) {
-                    return;
-                }
                 int visibilityChanges = 0;
-                for (Task task : tasksToUpdate) {
+                for (int i = 0; i < containers.size(); i++) {
+                    Task task = containers.get(i).getTask();
+                    if (visibleTaskIds != null) {
+                        visibleTaskIds.add(task.key.id);
+                    }
                     if (!mHasVisibleTaskData.get(task.key.id)) {
                         // Ignore thumbnail update if it's current running task during the gesture
                         // We snapshot at end of gesture, it will update then
                         int changes = dataChanges;
-                        if (taskView == getRunningTaskView() && isGestureActive()) {
+                        if (taskView == gestureTask) {
                             changes &= ~TaskView.FLAG_UPDATE_THUMBNAIL;
                         }
                         visibilityChanges |= changes;
+                        mHasVisibleTaskData.put(task.key.id, true);
                     }
-                    mHasVisibleTaskData.put(task.key.id, true);
                 }
                 if (visibilityChanges != 0) {
                     taskView.onTaskListVisibilityChanged(true /* visible */, visibilityChanges);
@@ -2889,15 +2885,15 @@ public abstract class RecentsView<
 
                     if (mHasVisibleTaskData.get(container.getTask().key.id)) {
                         visibilityChanges = dataChanges;
+                        mHasVisibleTaskData.delete(container.getTask().key.id);
                     }
-                    mHasVisibleTaskData.delete(container.getTask().key.id);
                 }
                 if (visibilityChanges != 0) {
                     taskView.onTaskListVisibilityChanged(false /* visible */, visibilityChanges);
                 }
             }
-        });
-        if (enableRefactorTaskThumbnail()) {
+        }
+        if (visibleTaskIds != null) {
             mRecentsViewModel.updateVisibleTasks(visibleTaskIds);
         }
     }
@@ -5212,10 +5208,12 @@ public abstract class RecentsView<
                 ? (mRunningTaskTileHidden ? runningTaskIndex : INVALID_PAGE)
                 : mOffsetMidpointIndexOverride;
         int modalMidpoint = getCurrentPage();
-        TaskView carouselHiddenMidpointTask = runningTask != null ? runningTask
-                : mUtils.getFirstTaskViewInCarousel(/*nonRunningTaskCarouselHidden=*/true,
-                        /*runningTaskView=*/null);
-        int carouselHiddenMidpoint = indexOfChild(carouselHiddenMidpointTask);
+        int carouselHiddenMidpoint = INVALID_PAGE;
+        if (mDesktopCarouselDetachProgress != 0f) {
+            carouselHiddenMidpoint = runningTask != null ? runningTaskIndex
+                    : indexOfChild(mUtils.getFirstTaskViewInCarousel(
+                            /*nonRunningTaskCarouselHidden=*/true, /*runningTaskView=*/null));
+        }
         boolean shouldCalculateOffsetForAllTasks = showAsGrid && mTaskModalness > 0;
         if (shouldCalculateOffsetForAllTasks) {
             modalMidpoint = indexOfChild(getSelectedTaskView());

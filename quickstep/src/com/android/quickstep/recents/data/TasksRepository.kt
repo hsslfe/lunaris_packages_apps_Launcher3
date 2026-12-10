@@ -92,6 +92,9 @@ class TasksRepository(
     override fun getCurrentThumbnailById(taskId: Int) = tasks.value[taskId]?.thumbnail
 
     override fun setVisibleTasks(displayId: Int, visibleTaskIdList: Set<Int>) {
+        if (visibleTaskIdList.isNotEmpty() && visibleTaskIdsPerDisplay[displayId] == visibleTaskIdList) {
+            return
+        }
         if (visibleTaskIdList.isEmpty()) {
             visibleTaskIdsPerDisplay.remove(displayId)
         } else {
