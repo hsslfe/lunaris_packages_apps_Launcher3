@@ -72,7 +72,7 @@ class ScalingWorkspaceRevealAnim(
         private const val MAX_ALPHA = 1f
         private const val MIN_ALPHA = 0f
         internal const val MAX_SIZE = 1f
-        internal const val MIN_SIZE = 0.85f
+        internal const val MIN_SIZE = 0.80f
 
         /**
          * Custom interpolator for both the home and wallpaper scaling. Necessary because EMPHASIZED
