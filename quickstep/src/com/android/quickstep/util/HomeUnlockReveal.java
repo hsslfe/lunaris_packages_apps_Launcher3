@@ -256,12 +256,18 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
 
     public boolean finishPreparation() {
         if (mObserver == null) return false;
+        int previousViewCount = mViews.size();
         if (!isSceneValid() || !collectViews()) {
             reset();
             return false;
         }
         mTimelineFrozen = true;
-        return true;
+        // Views that finish layout after the last pre-draw must start at the same
+        // reveal amount before the animator's start delay, not flash at rest.
+        if (mViews.size() != previousViewCount) {
+            setUnlockAmount(mUnlockAmount);
+        }
+        return isPrepared();
     }
 
     public long getDuration() {
