@@ -5202,10 +5202,11 @@ public abstract class RecentsView<
         int count = getChildCount();
         boolean showAsGrid = showAsGrid();
 
-        TaskView runningTask = mRunningTaskViewId == INVALID_PAGE || !mRunningTaskTileHidden
-                ? null : getRunningTaskView();
+        TaskView activeTask = getRunningTaskView();
+        int runningTaskIndex = activeTask == null ? INVALID_PAGE : indexOfChild(activeTask);
+        TaskView runningTask = mRunningTaskTileHidden ? activeTask : null;
         int midpoint = mOffsetMidpointIndexOverride == INVALID_PAGE
-                ? (runningTask == null ? INVALID_PAGE : indexOfChild(runningTask))
+                ? (mRunningTaskTileHidden ? runningTaskIndex : INVALID_PAGE)
                 : mOffsetMidpointIndexOverride;
         int modalMidpoint = getCurrentPage();
         TaskView carouselHiddenMidpointTask = runningTask != null ? runningTask
@@ -5266,7 +5267,7 @@ public abstract class RecentsView<
                 gridOffsetSize = getHorizontalOffsetSize(i, modalMidpoint, modalOffset);
                 gridOffsetSize = Math.abs(gridOffsetSize) * (i <= modalMidpoint ? 1 : -1);
             }
-            if (child instanceof TaskView
+            if (mDesktopCarouselDetachProgress != 0f && child instanceof TaskView
                     && !mUtils.isVisibleInCarousel((TaskView) child,
                     runningTask, /*nonRunningTaskCarouselHidden=*/true)) {
                 // Increment carouselHiddenOffsetSize by maxOverscroll so it won't be on screen
@@ -5285,7 +5286,7 @@ public abstract class RecentsView<
                             ? mIsRtl ? gridOffsetSize : -gridOffsetSize
                             : i < modalMidpoint ? modalLeftOffsetSize : modalRightOffsetSize;
             boolean skipTranslationOffset =
-                    i == getRunningTaskIndex() && child instanceof DesktopTaskView;
+                    i == runningTaskIndex && child instanceof DesktopTaskView;
             float totalTranslationX = (skipTranslationOffset ? 0f : translation) + modalTranslation
                     + carouselHiddenOffsetSize;
             if (child instanceof TaskView taskView) {
@@ -5296,11 +5297,10 @@ public abstract class RecentsView<
             } else if (child instanceof AddDesktopButton addDesktopButton) {
                 addDesktopButton.setOffsetTranslationX(totalTranslationX);
             }
-            if (mEnableDrawingLiveTile && i == getRunningTaskIndex()) {
+            if (mEnableDrawingLiveTile && i == runningTaskIndex) {
                 runActionOnRemoteHandles(
                         remoteTargetHandle -> remoteTargetHandle.getTaskViewSimulator()
                                 .taskPrimaryTranslation.value = totalTranslationX);
-                redrawLiveTile();
             }
 
             if (showAsGrid && enableGridOnlyOverview() && child instanceof TaskView taskView) {
@@ -5312,7 +5312,9 @@ public abstract class RecentsView<
         }
         updateCurveProperties();
         doScrollScale();
-        if (mEnableOverlap && mEnableDrawingLiveTile && mRemoteTargetHandles != null) {
+        // Submit the live surface once, after both translation and style are up to date.
+        if (mEnableDrawingLiveTile && mRemoteTargetHandles != null
+                && (runningTaskIndex != INVALID_PAGE || mEnableOverlap)) {
             redrawLiveTile();
         }
     }
