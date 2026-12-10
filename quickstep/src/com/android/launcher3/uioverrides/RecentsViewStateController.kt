@@ -321,7 +321,7 @@ class RecentsViewStateController(private val launcher: QuickstepLauncher) :
             launcher.memInfoView,
             MemInfoView.STATE_CTRL_ALPHA,
             memInfoAlpha,
-            config.getInterpolator(ANIM_OVERVIEW_ACTIONS_FADE, LINEAR),
+            if (state == LauncherState.NORMAL) INSTANT else LINEAR,
         )
     }
 

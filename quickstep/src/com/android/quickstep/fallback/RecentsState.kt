@@ -315,7 +315,8 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
                     BaseState.FLAG_NON_INTERACTIVE or
                     FLAG_FULL_SCREEN or
                     FLAG_RECENTS_VIEW_VISIBLE or
-                    FLAG_TASK_THUMBNAIL_SPLASH),
+                    FLAG_TASK_THUMBNAIL_SPLASH or
+                    FLAG_MEMINFO),
             )
         @JvmField val HOME: RecentsState = RecentsState(HOME_STATE_ORDINAL, 0)
         @JvmField val BG_LAUNCHER: RecentsState = BgLauncherState(BG_LAUNCHER_ORDINAL, 0)

@@ -1308,6 +1308,7 @@ public abstract class RecentsView<
         mSplitSelectStateController = splitController;
         mDesktopRecentsTransitionController = desktopRecentsTransitionController;
         mMemInfoView = memInfoView;
+        mMemInfoView.setAlpha(MemInfoView.ALPHA_CONTENT, mContentAlpha);
     }
 
     public SplitSelectStateController getSplitSelectController() {
@@ -2447,7 +2448,8 @@ public abstract class RecentsView<
         // Fade out the actions view quickly (0.1 range)
         float alpha = mapToRange(fullscreenProgress, 0, 0.1f, 1f, 0f, LINEAR);
         mActionsView.getFullscreenAlpha().updateValue(alpha);
-        mMemInfoView.setAlpha(MemInfoView.ALPHA_FS_PROGRESS, alpha);
+        mMemInfoView.setAlpha(MemInfoView.ALPHA_FS_PROGRESS,
+                1f - Utilities.boundToRange(fullscreenProgress, 0f, 1f));
 
         if (mEnableOverlap) {
             updatePageOffsets();
@@ -4956,6 +4958,7 @@ public abstract class RecentsView<
         mEmptyMessagePaint.setAlpha(alphaInt);
         mEmptyIcon.setAlpha(alphaInt);
         mActionsView.getContentAlpha().updateValue(mContentAlpha);
+        mMemInfoView.setAlpha(MemInfoView.ALPHA_CONTENT, mContentAlpha);
 
         if (alpha > 0) {
             setVisibility(VISIBLE);

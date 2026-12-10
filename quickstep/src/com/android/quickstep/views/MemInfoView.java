@@ -62,6 +62,7 @@ public class MemInfoView extends TextView implements Insettable {
 
     private static final int ALPHA_STATE_CTRL = 0;
     public static final int ALPHA_FS_PROGRESS = 1;
+    static final int ALPHA_CONTENT = 2;
 
     private static final String TAG = "MemInfoView";
 
@@ -99,7 +100,8 @@ public class MemInfoView extends TextView implements Insettable {
         super(context, attrs);
 
         mContext = context;
-        mAlpha = new MultiValueAlpha(this, 2);
+        mAlpha = new MultiValueAlpha(this, 3);
+        mAlpha.get(ALPHA_STATE_CTRL).setValue(0f);
         mAlpha.setUpdateVisibility(true);
         mActivityManager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         memInfo = new ActivityManager.MemoryInfo();
