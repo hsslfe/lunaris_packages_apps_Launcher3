@@ -42,9 +42,11 @@ object PackageTaskFactory {
                 taskController.iconCache.removeIconsForPkg(it, user)
                 apps.removePackage(it, user)
             }
+            val matcher = ItemInfoMatcher.ofPackages(packages, user)
+            // The old drawer views are still attached until the apps list is rebound.
+            taskController.scheduleCallbackTask { it.onPackagesRemovedFromDrawer(matcher) }
             taskController.bindApplicationsIfNeeded()
 
-            val matcher = ItemInfoMatcher.ofPackages(packages, user)
             // Shortcuts to keep even if the corresponding app was removed
             val forceKeepShortcuts =
                 synchronized(dataModel) {

@@ -429,6 +429,8 @@ constructor(
         /** Called when a runtime property of the ItemInfo is updated due to some system event */
         fun bindItemsUpdated(updates: Set<@JvmSuppressWildcards ItemInfo>) {}
 
+        fun onPackagesRemovedFromDrawer(matcher: Predicate<ItemInfo?>) {}
+
         fun bindWorkspaceComponentsRemoved(matcher: Predicate<ItemInfo?>) {}
 
         /** Binds updated incremental download progress */
