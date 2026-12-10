@@ -97,18 +97,29 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
     private boolean collectViews() {
         int previousViewCount = mViews.size();
         Workspace<?> workspace = mLauncher.getWorkspace();
-        disableClipping(mLauncher.getDragLayer());
-        disableClipping(workspace);
+        if (!mTimelineFrozen) {
+            disableClipping(mLauncher.getDragLayer());
+            disableClipping(workspace);
+        }
         mPages.clear();
         workspace.forEachVisiblePage(page -> mPages.add((CellLayout) page));
-        mPages.sort(Comparator.comparingInt(View::getLeft));
         int columns = 0;
-        for (CellLayout layout : mPages) columns += layout.getCountX();
+        if (!mTimelineFrozen) {
+            mPages.sort(Comparator.comparingInt(View::getLeft));
+            for (CellLayout layout : mPages) columns += layout.getCountX();
+        }
         int columnOffset = 0;
         for (CellLayout layout : mPages) {
             ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
-            disableClipping(layout);
-            disableClipping(container);
+            if (mTimelineFrozen) {
+                // Once playback starts, validate the frozen scene without modifying its geometry.
+                if (!mClipping.containsKey(layout) || !mClipping.containsKey(container)) {
+                    return false;
+                }
+            } else {
+                disableClipping(layout);
+                disableClipping(container);
+            }
             for (int i = 0; i < container.getChildCount(); i++) {
                 View view = container.getChildAt(i);
                 if (!canAdd(view)
@@ -151,12 +162,16 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
     private boolean collectDock() {
         Hotseat hotseat = mLauncher.getHotseat();
         if (hotseat == null) return true;
-        disableClipping(hotseat);
         View icons = hotseat.getShortcutsAndWidgets();
         View qsb = hotseat.getQsb();
         View indicator = mLauncher.findViewById(R.id.page_indicator_container);
         if (indicator == null) indicator = mLauncher.getWorkspace().getPageIndicator();
-        if (mTimelineFrozen && (canAdd(icons) || canAdd(qsb) || canAdd(indicator))) return false;
+        if (mTimelineFrozen) {
+            // Dock geometry is already captured. Do not measure it again during playback.
+            return mClipping.containsKey(hotseat)
+                    && !canAdd(icons) && !canAdd(qsb) && !canAdd(indicator);
+        }
+        disableClipping(hotseat);
         if (!mDockGeometryReady) {
             float[] position = getPosition(hotseat, 0f, 0f);
             mDockDistance = Math.max(0f, mLauncher.getDragLayer().getHeight() - position[1]);
@@ -284,11 +299,13 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
         mDockAlpha.update(dockSeconds);
         mFinished &= mDockTranslation.isFinished(dockSeconds) && mDockAlpha.isFinished(dockSeconds);
         mFinished |= mUnlockAmount == 1f;
+        boolean dockChanged = false;
         for (int i = 0; i < mViews.size(); i++) {
-            mViews.valueAt(i).apply(mUnlockAmount == 1f, mSpec,
+            dockChanged |= mViews.valueAt(i).apply(mUnlockAmount == 1f, mSpec,
                     mDockTranslation.value, mDockAlpha.value);
         }
-        if (mLauncher.getHotseat() != null) mLauncher.getHotseat().invalidate();
+        // The dock background follows its children's transforms. Redraw only when they change.
+        if (dockChanged && mLauncher.getHotseat() != null) mLauncher.getHotseat().invalidate();
     }
 
     public void reset() {
@@ -346,11 +363,15 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
         }
 
         void update(double seconds) {
-            if (seconds > 0 && seconds < mFinishedAt
-                    && mSpring.isAtEquilibrium(seconds, mMinimumVisibleChange)) {
-                mFinishedAt = seconds;
+            if (isFinished(seconds)) {
+                value = 1f;
+                return;
             }
-            value = isFinished(seconds) ? 1f : mSpring.value(seconds);
+            value = mSpring.value(seconds);
+            if (seconds > 0 && mSpring.isAtEquilibrium(seconds, mMinimumVisibleChange, value)) {
+                mFinishedAt = seconds;
+                value = 1f;
+            }
         }
 
         boolean isFinished(double seconds) {
@@ -454,25 +475,27 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
             return mLayout.hasChanged();
         }
 
-        void apply(boolean finished, CosUnlockAnimationSpec spec,
+        boolean apply(boolean finished, CosUnlockAnimationSpec spec,
                 float dockTranslation, float dockAlpha) {
             if (mItem == null) {
                 float progress = finished ? 1f : dockTranslation;
                 float alpha = finished ? 1f : dockAlpha;
-                setAlpha(alpha);
-                setTranslation(mDockX * (1f - progress), mDockY * (1f - progress));
-            } else {
-                float progress = finished ? 1f : mItemSpring.value;
-                float scale = spec.startScale + (1f - spec.startScale) * progress;
-                float fit = getWidgetScaleRatio();
-                setAlpha(progress);
-                mView.setScaleX(mScaleX * fit * scale);
-                mView.setScaleY(mScaleY * fit * scale);
-                float pivotX = mScaleX * fit * (mView.getWidth() / 2f - mView.getPivotX());
-                float pivotY = mScaleY * fit * (mView.getHeight() / 2f - mView.getPivotY());
-                setTranslation(mItem.translationX * (1f - progress) + pivotX * (1f - scale),
-                        mItem.translationY * (1f - progress) + pivotY * (1f - scale));
+                boolean alphaChanged = setAlpha(alpha);
+                boolean translationChanged = setTranslation(
+                        mDockX * (1f - progress), mDockY * (1f - progress));
+                return alphaChanged || translationChanged;
             }
+            float progress = finished ? 1f : mItemSpring.value;
+            float scale = spec.startScale + (1f - spec.startScale) * progress;
+            float fit = getWidgetScaleRatio();
+            setAlpha(progress);
+            mView.setScaleX(mScaleX * fit * scale);
+            mView.setScaleY(mScaleY * fit * scale);
+            float pivotX = mScaleX * fit * (mView.getWidth() / 2f - mView.getPivotX());
+            float pivotY = mScaleY * fit * (mView.getHeight() / 2f - mView.getPivotY());
+            setTranslation(mItem.translationX * (1f - progress) + pivotX * (1f - scale),
+                    mItem.translationY * (1f - progress) + pivotY * (1f - scale));
+            return false;
         }
 
         private float getWidgetScaleRatio() {
@@ -480,24 +503,45 @@ public final class HomeUnlockReveal implements ViewTreeObserver.OnPreDrawListene
                     ? widget.getScaleToFit() / mWidgetScale : 1f;
         }
 
-        private void setAlpha(float alpha) {
+        private boolean setAlpha(float alpha) {
             float value = mAlpha * Utilities.boundToRange(alpha, 0f, 1f);
-            if (mAlphaChannel == null) mView.setAlpha(value);
-            else mAlphaChannel.setValue(value);
+            if (mAlphaChannel != null) return setChannelValue(mAlphaChannel, value);
+            if (mView.getAlpha() == value) return false;
+            mView.setAlpha(value);
+            return true;
         }
 
-        private void setTranslation(float x, float y) {
+        private static boolean setChannelValue(MultiProperty channel, float value) {
+            if (channel.getValue() == value) return false;
+            channel.setValue(value);
+            return true;
+        }
+
+        private boolean setTranslation(float x, float y) {
+            float translationX = mTranslationX + x;
+            float translationY = mTranslationY + y;
             if (mTranslateDelegate != null) {
-                mTranslateDelegate.setTranslation(INDEX_WORKSPACE_UNLOCK_ANIM,
-                        mTranslationX + x, mTranslationY + y);
-            } else {
-                if (mTranslationXChannel != null) {
-                    mTranslationXChannel.setValue(mTranslationX + x);
-                } else if (mItem != null || mDockX != 0f) {
-                    mView.setTranslationX(mTranslationX + x);
-                }
-                if (mItem != null || mDockY != 0f) mView.setTranslationY(mTranslationY + y);
+                boolean changedX = setChannelValue(
+                        mTranslateDelegate.getTranslationX(INDEX_WORKSPACE_UNLOCK_ANIM),
+                        translationX);
+                boolean changedY = setChannelValue(
+                        mTranslateDelegate.getTranslationY(INDEX_WORKSPACE_UNLOCK_ANIM),
+                        translationY);
+                return changedX || changedY;
             }
+            boolean changed = false;
+            if (mTranslationXChannel != null) {
+                changed = setChannelValue(mTranslationXChannel, translationX);
+            } else if ((mItem != null || mDockX != 0f)
+                    && mView.getTranslationX() != translationX) {
+                mView.setTranslationX(translationX);
+                changed = true;
+            }
+            if ((mItem != null || mDockY != 0f) && mView.getTranslationY() != translationY) {
+                mView.setTranslationY(translationY);
+                changed = true;
+            }
+            return changed;
         }
 
         void restore() {

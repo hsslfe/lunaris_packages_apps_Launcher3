@@ -84,25 +84,31 @@ public final class CosUnlockAnimationSpec {
         }
 
         boolean isAtEquilibrium(double seconds, float minimumVisibleChange) {
+            return isAtEquilibrium(seconds, minimumVisibleChange, value(seconds));
+        }
+
+        boolean isAtEquilibrium(double seconds, float minimumVisibleChange, float progress) {
             double threshold = minimumVisibleChange * 0.75f;
+            // Reuse the already evaluated spring position; most frames are not near equilibrium.
+            if (!(Math.abs(1f - progress) < threshold)) return false;
             float velocity = (float) (frequency == 0
                     ? omega * omega * seconds * Math.exp(-omega * seconds)
                     : omega * omega / frequency * Math.exp(-decay * seconds)
                             * Math.sin(frequency * seconds));
-            return Math.abs(1f - value(seconds)) < threshold
-                    && Math.abs(velocity) < threshold * 62.5;
+            return Math.abs(velocity) < threshold * 62.5;
         }
 
         double maxDuration(float minimumVisibleChange) {
             double threshold = minimumVisibleChange * 0.75f;
             double seconds = 0;
             while (seconds < 4) {
+                double attenuation = Math.exp(-(frequency == 0 ? omega : decay) * seconds);
                 double envelope = frequency == 0
-                        ? (1 + omega * seconds) * Math.exp(-omega * seconds)
-                        : Math.exp(-decay * seconds) / Math.sqrt(1 - damping * damping);
+                        ? (1 + omega * seconds) * attenuation
+                        : attenuation / Math.sqrt(1 - damping * damping);
                 double velocity = frequency == 0
-                        ? omega * omega * seconds * Math.exp(-omega * seconds)
-                        : omega * omega / frequency * Math.exp(-decay * seconds);
+                        ? omega * omega * seconds * attenuation
+                        : omega * omega / frequency * attenuation;
                 if (envelope <= threshold && velocity <= threshold * 62.5) break;
                 seconds += 0.016;
             }
