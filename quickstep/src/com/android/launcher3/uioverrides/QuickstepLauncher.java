@@ -128,6 +128,7 @@ import androidx.annotation.BinderThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
@@ -172,7 +173,6 @@ import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StateManager.AtomicAnimationFactory;
 import com.android.launcher3.statemanager.StateManager.StateHandler;
-import com.android.launcher3.statemanager.StateManager.StateListener;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarManager;
 import com.android.launcher3.taskbar.TaskbarUiState;
@@ -358,21 +358,19 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 }
             };
 
-    private StateListener noStatusBarStateListener = new StateManager.StateListener<LauncherState>() {
-        @Override
-        public void onStateTransitionStart(LauncherState toState) {
-            if (toState == OVERVIEW) {
-                getWindow().getDecorView().getWindowInsetsController().show(WindowInsetsCompat.Type.statusBars());
-            }
+    private void updateStatusBarVisibility(LauncherState state) {
+        boolean inRecents = state == OVERVIEW || state == OVERVIEW_MODAL_TASK
+                || state == OVERVIEW_SPLIT_SELECT;
+        boolean visible = (inRecents ? LauncherPrefs.RECENTS_SHOW_STATUS_BAR
+                : LauncherPrefs.SHOW_STATUS_BAR).get(this);
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (visible) {
+            controller.show(WindowInsetsCompat.Type.statusBars());
+        } else {
+            controller.hide(WindowInsetsCompat.Type.statusBars());
         }
-
-        @Override
-        public void onStateTransitionComplete(LauncherState finalState) {
-            if (finalState != OVERVIEW) {
-                getWindow().getDecorView().getWindowInsetsController().hide(WindowInsetsCompat.Type.statusBars());
-            }
-        }
-    };
+    }
 
     private void setupBlurState() {
         ListenableRef<Boolean> blurState = WindowBlurState.getInstance(this);
@@ -789,9 +787,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                     .removeOnSystemUiStateChangeListener(mSystemUiStateChangeListener);
             mDepthController.dispose();
         }
-        if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
-            getStateManager().removeStateListener(noStatusBarStateListener);
-        }
         mAppTransitionManager = null;
         mIsPredictiveBackToHomeInProgress = false;
 
@@ -838,11 +833,15 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             mUnlockAnimationController.cancel();
         }
         super.onStateSetStart(state);
+        if (state == OVERVIEW) {
+            updateStatusBarVisibility(state);
+        }
     }
 
     @Override
     public void onStateSetEnd(LauncherState state) {
         super.onStateSetEnd(state);
+        updateStatusBarVisibility(state);
         handlePendingActivityRequest();
 
         switch (state.ordinal) {
@@ -972,9 +971,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mViewCapture = ViewCaptureFactory.getInstance(this).startCapture(getWindow());
         getWindow().addPrivateFlags(PRIVATE_FLAG_OPTIMIZE_MEASURE);
         QuickstepOnboardingPrefs.setup(this);
-        if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
-            getStateManager().addStateListener(noStatusBarStateListener);
-        }
+        updateStatusBarVisibility(getStateManager().getState());
         View.setTraceLayoutSteps(TRACE_LAYOUTS);
         View.setTracedRequestLayoutClassClass(TRACE_RELAYOUT_CLASS);
         OverviewComponentObserver.INSTANCE.get(this)
