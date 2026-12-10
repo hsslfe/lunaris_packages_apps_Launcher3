@@ -555,8 +555,25 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         if (launcherClosing && !areAllTargetsTranslucent(appTargets)) {
             mLauncher.getDepthController().prepareAppWallpaperLaunchHandoff(anim);
         }
-        // Keep state listener ordering unchanged.
-        mLauncher.getStateManager().setCurrentAnimation(anim);
+        // Replacing a running Home animation reapplies NORMAL. Keep the visible frame
+        // through that reset so the floating icon is measured at its on-screen position.
+        boolean interruptingHome = launcherClosing && mLauncher.isInState(NORMAL)
+                && mLauncher.getStateManager().isInTransition();
+        if (interruptingHome) {
+            View workspace = mLauncher.getWorkspace();
+            View hotseat = mLauncher.getHotseat();
+            float workspaceScale = workspace.getScaleX();
+            float workspaceAlpha = workspace.getAlpha();
+            float hotseatScale = hotseat.getScaleX();
+            float hotseatAlpha = hotseat.getAlpha();
+            mLauncher.getStateManager().setCurrentAnimation(anim);
+            continueHomeReveal(anim, workspace, workspaceScale, workspaceAlpha);
+            if (!mDeviceProfile.isTaskbarPresent) {
+                continueHomeReveal(anim, hotseat, hotseatScale, hotseatAlpha);
+            }
+        } else {
+            mLauncher.getStateManager().setCurrentAnimation(anim);
+        }
 
         // Note: the targetBounds are relative to the launcher
         int startDelay = getSingleFrameMs(mLauncher);
@@ -579,6 +596,23 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     launcherContentAnimator.second.run();
                 }
             });
+        }
+    }
+
+    private static void continueHomeReveal(AnimatorSet launch, View view, float scale,
+            float alpha) {
+        // The launch content animator starts from the view's current scale.
+        if (view.getScaleX() != scale) {
+            SCALE_PROPERTY.set(view, scale);
+        }
+        float endAlpha = view.getAlpha();
+        if (alpha < endAlpha) {
+            view.setAlpha(alpha);
+            ObjectAnimator fade = ObjectAnimator.ofFloat(view, View.ALPHA, alpha, endAlpha);
+            fade.setInterpolator(LINEAR);
+            fade.setDuration(Math.round(CONTENT_ALPHA_DURATION * (endAlpha - alpha)));
+            launch.play(fade);
+            launch.addListener(AnimatorListeners.forEndCallback(() -> view.setAlpha(endAlpha)));
         }
     }
 
