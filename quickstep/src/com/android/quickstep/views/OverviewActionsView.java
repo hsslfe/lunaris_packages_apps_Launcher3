@@ -27,7 +27,11 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
 import android.util.Log;
@@ -177,6 +181,63 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     /** Container for the action buttons below a focused, non-split Overview tile. */
     protected LinearLayout mActionButtons;
+    private static final int[] OUTLINED_ACTION_IDS = {
+            R.id.action_clear_all, R.id.action_screenshot, R.id.action_lens,
+            R.id.action_split, R.id.action_save_app_pair
+    };
+    private final ActionOutline[] mActionOutlines = new ActionOutline[OUTLINED_ACTION_IDS.length];
+
+    static final class ActionOutline extends GradientDrawable {
+        @Nullable private final Drawable mOriginalForeground;
+
+        static boolean usesPreference(String key) {
+            return LauncherPrefs.RECENTS_ACTION_OUTLINE.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.getSharedPrefKey().equals(key);
+        }
+
+        @Nullable
+        static ActionOutline update(View button, @Nullable ActionOutline outline, int radiusRes) {
+            Context context = button.getContext();
+            boolean enabled = LauncherPrefs.RECENTS_ACTION_OUTLINE.get(context);
+            int width = enabled ? Math.round(LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.get(context)
+                    * button.getResources().getDisplayMetrics().density) : 0;
+            int color = LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.get(context);
+            if (button instanceof OverviewActionTextButton textButton) {
+                textButton.setActionStroke(width, color);
+                return null;
+            }
+            if (!enabled) {
+                if (outline != null) outline.removeFrom(button);
+                return null;
+            }
+            if (outline == null) {
+                outline = new ActionOutline(button, button.getResources().getDimension(radiusRes));
+            }
+            outline.setStroke(width, color);
+            return outline;
+        }
+
+        ActionOutline(View button, float radius) {
+            setColor(Color.TRANSPARENT);
+            setCornerRadius(radius);
+            // The view sizes its foreground even when a GONE action first becomes visible.
+            mOriginalForeground = button.getForeground();
+            if (mOriginalForeground == null) {
+                button.setForeground(this);
+            } else {
+                button.setForeground(null);
+                LayerDrawable layers = new LayerDrawable(new Drawable[] {mOriginalForeground, this});
+                layers.setPaddingMode(LayerDrawable.PADDING_MODE_STACK);
+                button.setForeground(layers);
+            }
+        }
+
+        void removeFrom(View button) {
+            button.setForeground(mOriginalForeground);
+        }
+    }
+
     private boolean mIsNewStyle;
     private ImageButton mSplitButton;
     /**
@@ -251,6 +312,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         if (!mPrefsRegistered) {
             mPrefs.registerOnSharedPreferenceChangeListener(this);
             mPrefsRegistered = true;
+            updateActionOutlines();
         }
     }
 
@@ -597,8 +659,24 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         updatePadding();
     }
 
+    private void updateActionOutlines() {
+        for (int i = 0; i < OUTLINED_ACTION_IDS.length; i++) {
+            int id = OUTLINED_ACTION_IDS[i];
+            View button = findViewById(id);
+            if (button == null) continue;
+            int radiusRes = mIsNewStyle && id == R.id.action_split
+                    ? R.dimen.overview_actions_button_radius
+                    : R.dimen.recents_clear_all_outline_radius;
+            mActionOutlines[i] = ActionOutline.update(button, mActionOutlines[i], radiusRes);
+        }
+    }
+
     @Override
     public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+        if (ActionOutline.usesPreference(key)) {
+            updateActionOutlines();
+            return;
+        }
         if (LauncherPrefs.RECENTS_SCREENSHOT.getSharedPrefKey().equals(key)) {
             mScreenshot = prefs.getBoolean(key, true);
         } else if (LauncherPrefs.RECENTS_CLEAR_ALL.getSharedPrefKey().equals(key)) {

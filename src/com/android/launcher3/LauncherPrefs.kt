@@ -364,6 +364,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val RECENTS_MEMINFO_ZRAM = backedUpItem("pref_recents_meminfo_zram", false)
         @JvmField val RECENTS_STYLE = backedUpItem("pref_recents_style", "default")
         @JvmField val RECENTS_TASK_OUTLINE = backedUpItem("pref_recents_task_outline", false)
+        @JvmField val RECENTS_ACTION_OUTLINE = backedUpItem("pref_recents_action_outline", false)
         @JvmField val RECENTS_TASK_OUTLINE_WIDTH = backedUpItem("pref_recents_task_outline_width", 2)
         @JvmField val RECENTS_TASK_OUTLINE_COLOR =
             backedUpItem("pref_recents_task_outline_color", Int::class.java) { Themes.getColorAccent(it) }
