@@ -36,6 +36,7 @@ import com.android.launcher3.settings.SettingsMisc
 import com.android.launcher3.states.RotationHelper
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DisplayController
+import com.android.launcher3.util.Themes
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -362,6 +363,10 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val RECENTS_MEMINFO = backedUpItem("pref_recents_meminfo", false)
         @JvmField val RECENTS_MEMINFO_ZRAM = backedUpItem("pref_recents_meminfo_zram", false)
         @JvmField val RECENTS_STYLE = backedUpItem("pref_recents_style", "default")
+        @JvmField val RECENTS_TASK_OUTLINE = backedUpItem("pref_recents_task_outline", false)
+        @JvmField val RECENTS_TASK_OUTLINE_WIDTH = backedUpItem("pref_recents_task_outline_width", 2)
+        @JvmField val RECENTS_TASK_OUTLINE_COLOR =
+            backedUpItem("pref_recents_task_outline_color", Int::class.java) { Themes.getColorAccent(it) }
         @JvmField val RECENTS_OPACITY = backedUpItem("pref_recents_opacity", 40)
         @JvmField
         val RECENTS_TASK_CORNER_RADIUS = backedUpItem("pref_recents_task_corner_radius", 26)

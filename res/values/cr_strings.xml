@@ -208,6 +208,10 @@
     <string name="recents_screenshot_title">Screenshot</string>
     <string name="recents_clear_all_title">Clear all</string>
     <string name="recents_lens_title">Share</string>
+    <string name="recents_task_outline_title">Current task outline</string>
+    <string name="recents_task_outline_summary">Outline the current card as you browse recent apps</string>
+    <string name="recents_task_outline_color_title">Outline color</string>
+    <string name="recents_task_outline_width_title">Outline width</string>
     <string name="recents_task_corner_radius_title">Task corner radius</string>
     <string name="recents_task_corner_radius_default">Default</string>
 

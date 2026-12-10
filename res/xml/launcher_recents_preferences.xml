@@ -94,6 +94,30 @@
             settings:defaultValueText="@string/recents_task_corner_radius_default" />
 
         <SwitchPreferenceCompat
+            android:key="pref_recents_task_outline"
+            android:title="@string/recents_task_outline_title"
+            android:summary="@string/recents_task_outline_summary"
+            android:defaultValue="false"
+            launcher:iconSpaceReserved="false" />
+
+        <com.android.launcher3.settings.preferences.ColorPreference
+            android:key="pref_recents_task_outline_color"
+            android:title="@string/recents_task_outline_color_title"
+            android:dependency="pref_recents_task_outline"
+            android:defaultValue="?android:attr/colorAccent"
+            launcher:iconSpaceReserved="false" />
+
+        <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+            android:key="pref_recents_task_outline_width"
+            android:title="@string/recents_task_outline_width_title"
+            android:dependency="pref_recents_task_outline"
+            android:max="6"
+            android:defaultValue="2"
+            settings:min="1"
+            settings:units="dp"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
             android:key="pref_recents_new_overview_style"
             android:title="@string/recents_overview_style_title"
             android:summary="@string/recents_overview_style_summary"

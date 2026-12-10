@@ -26,6 +26,7 @@ import android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
@@ -749,6 +750,40 @@ constructor(
         return super.dispatchTouchEvent(ev)
     }
 
+    private var taskOutlineAlpha = 0f
+    private var taskOutlineColor = Color.TRANSPARENT
+    private var taskOutlineWidthDp = 0
+    private val taskOutlinePaint by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
+    }
+
+    fun setTaskOutline(alpha: Float, color: Int, widthDp: Int) {
+        if (taskOutlineAlpha == alpha && taskOutlineColor == color &&
+            taskOutlineWidthDp == widthDp) return
+        taskOutlineAlpha = alpha
+        taskOutlineColor = color
+        taskOutlineWidthDp = widthDp
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (taskOutlineAlpha <= 0f || thumbnailBounds.isEmpty) return
+        val paint = taskOutlinePaint
+        paint.strokeWidth = taskOutlineWidthDp * resources.displayMetrics.density
+        paint.color = taskOutlineColor
+        paint.alpha = (Color.alpha(taskOutlineColor) * taskOutlineAlpha).toInt()
+        val inset = paint.strokeWidth / 2f
+        val radius = (thumbnailFullscreenParams.currentCornerRadius - inset).coerceAtLeast(0f)
+        canvas.drawRoundRect(
+            thumbnailBounds.left + inset, thumbnailBounds.top + inset,
+            thumbnailBounds.right - inset, thumbnailBounds.bottom - inset,
+            radius, radius, paint,
+        )
+    }
+
     override fun draw(canvas: Canvas) {
         // Draw border first so any child views outside of the thumbnail bounds are drawn above it.
         focusBorderAnimator?.drawBorder(canvas)
@@ -796,6 +831,7 @@ constructor(
     }
 
     override fun onRecycle() {
+        setTaskOutline(0f, Color.TRANSPARENT, 0)
         isBeingDraggedForDismissal = false
         isBeingDismissed = false
         isLocked = false
