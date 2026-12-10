@@ -170,14 +170,13 @@ public class BaseDepthController {
         mActivity = activity;
         mContainer = activity;
         mLauncher = activity instanceof QuickstepLauncher launcher ? launcher : null;
-        mAllowWallpaperZooming = LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity);
-        mAlternativeWallpaperZooming = LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.get(mActivity);
         if (Flags.allAppsBlur() || enableOverviewBackgroundWallpaperBlur()) {
             mCrossWindowBlursEnabled =
                     CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
         }
         mMaxBlurRadius = LauncherPrefs.BLUR_DEPTH.get(mActivity);
         mWallpaperManager = activity.getSystemService(WallpaperManager.class);
+        readWallpaperPreferences();
 
         MultiPropertyFactory<BaseDepthController> depthProperty =
                 new MultiPropertyFactory<>(this, DEPTH, DEPTH_INDEX_COUNT, Float::max);
@@ -313,6 +312,11 @@ public class BaseDepthController {
 
     protected void onInvalidSurface() { }
 
+    private void readWallpaperPreferences() {
+        mAllowWallpaperZooming = LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity);
+        mAlternativeWallpaperZooming = LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.get(mActivity);
+    }
+
     private void onPreferenceChanged(String key) {
         if (LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.getSharedPrefKey().equals(key)
                 || LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.getSharedPrefKey().equals(key)) {
@@ -320,9 +324,7 @@ public class BaseDepthController {
                 if (mDisposed) {
                     return;
                 }
-                mAllowWallpaperZooming = LauncherPrefs.ALLOW_WALLPAPER_ZOOMING.get(mActivity);
-                mAlternativeWallpaperZooming =
-                        LauncherPrefs.ALTERNATIVE_WALLPAPER_ZOOMING.get(mActivity);
+                readWallpaperPreferences();
                 applyWallpaperZoom(/* force */ true);
             });
         }
@@ -458,6 +460,8 @@ public class BaseDepthController {
     }
 
     protected void onWallpaperWindowDetached() {
+        // A detached surface may never receive the last blur frame.
+        setEarlyWakeup(false);
         mAppWallpaperLaunchHandoffOwner = null;
         ValueAnimator appAnimator = mAppWallpaperAnimator;
         mAppWallpaperAnimator = null;
@@ -642,14 +646,16 @@ public class BaseDepthController {
      * @param start whether to start or end the early wakeup.
      */
     protected void setEarlyWakeup(@NonNull SurfaceControl.Transaction transaction, boolean start) {
-        if (mInEarlyWakeUp == start) {
+        if (mInEarlyWakeUp == start || (start && mDisposed)) {
             return;
         }
         if (DEBUG) Log.d(TAG, "setEarlyWakeup: " + start);
         if (start) {
             Trace.instantForTrack(TRACE_TAG_APP, TAG, "notifyRendererForGpuLoadUp");
-            mActivity.getRootView().getViewRootImpl().notifyRendererForGpuLoadUp("applyBlur");
-            mActivity.getRootView().getViewRootImpl().notifyRendererOfExpensiveFrame("applyBlur");
+            View root = mActivity.getRootView();
+            if (root == null || root.getViewRootImpl() == null) return;
+            root.getViewRootImpl().notifyRendererForGpuLoadUp("applyBlur");
+            root.getViewRootImpl().notifyRendererOfExpensiveFrame("applyBlur");
             transaction.setEarlyWakeupStart(mEarlyWakeupInfo);
         } else {
             transaction.setEarlyWakeupEnd(mEarlyWakeupInfo);
