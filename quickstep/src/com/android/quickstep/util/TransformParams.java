@@ -16,6 +16,8 @@
 package com.android.quickstep.util;
 
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
+import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 
 import android.util.FloatProperty;
 import android.view.RemoteAnimationTarget;
@@ -63,6 +65,7 @@ public class TransformParams {
     private float mTargetAlpha;
     private float mCornerRadius;
     private RemoteAnimationTargets mTargetSet;
+    private boolean mHideUnrelatedFullscreenApps;
     private TransitionInfo mTransitionInfo;
     private boolean mCornerRadiusIsOverridden;
     private SurfaceTransactionApplier mSyncTransactionApplier;
@@ -119,8 +122,15 @@ public class TransformParams {
      */
     public TransformParams setTargetSet(RemoteAnimationTargets targetSet) {
         mTargetSet = targetSet;
+        mHideUnrelatedFullscreenApps = false;
         return this;
     }
+
+    /** Hide non-participating fullscreen task surfaces during a committed Home flight. */
+    public void hideUnrelatedFullscreenAppsForHome() {
+        mHideUnrelatedFullscreenApps = true;
+    }
+
 
     /**
      * Provides the {@code TransitionInfo} of the transition that this transformation stems from.
@@ -168,6 +178,16 @@ public class TransformParams {
         for (int i = 0; i < targets.unfilteredApps.length; i++) {
             RemoteAnimationTarget app = targets.unfilteredApps[i];
             SurfaceProperties builder = transaction.forSurface(app.leash);
+            // The default base proxy makes non-target apps opaque. During a fullscreen
+            // Home flight this can expose an unrelated task beside the shrinking app.
+            // Keep Home, wallpaper and all participating animation targets untouched.
+            if (mHideUnrelatedFullscreenApps && app.mode != targets.targetMode
+                    && app.taskInfo != null
+                    && app.windowConfiguration.getActivityType() == ACTIVITY_TYPE_STANDARD
+                    && app.windowConfiguration.getWindowingMode() == WINDOWING_MODE_FULLSCREEN) {
+                builder.setAlpha(0f);
+                continue;
+            }
             BuilderProxy targetProxy =
                     app.windowConfiguration.getActivityType() == ACTIVITY_TYPE_HOME
                             ? mHomeBuilderProxy
