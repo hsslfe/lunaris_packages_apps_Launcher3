@@ -109,6 +109,7 @@ class RecentsViewStateController(private val launcher: QuickstepLauncher) :
         config: StateAnimationConfig,
         builder: PendingAnimation,
     ) {
+        launcher.scheduleStatusBarHide(toState, builder)
         if (config.hasAnimationFlag(SKIP_OVERVIEW)) return
 
         val scaleAndOffset = toState.getOverviewScaleAndOffset(launcher)
