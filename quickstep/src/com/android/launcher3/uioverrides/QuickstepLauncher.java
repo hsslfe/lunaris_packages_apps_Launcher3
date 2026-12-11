@@ -91,6 +91,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.app.ActivityOptions;
 import android.app.AppGlobals;
+import android.app.StatusBarManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -129,9 +130,6 @@ import androidx.annotation.BinderThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.launcher3.AbstractFloatingView;
@@ -291,6 +289,11 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     private static final String TRACE_RELAYOUT_CLASS =
             SystemProperties.get("persist.debug.trace_request_layout_class", null);
 
+    private static final int STATUS_BAR_CONTENT_FLAGS = StatusBarManager.DISABLE_CLOCK
+            | StatusBarManager.DISABLE_NOTIFICATION_ICONS
+            | StatusBarManager.DISABLE_SYSTEM_INFO
+            | StatusBarManager.DISABLE_ONGOING_CALL_CHIP;
+
     protected static final String RING_APPEAR_ANIMATION_PREFIX = "RingAppearAnimation\t";
 
     private static boolean sIsNewProcess = true;
@@ -372,12 +375,14 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     public void updateStatusBarVisibility(LauncherState state) {
-        WindowInsetsControllerCompat controller =
-                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (shouldShowStatusBar(state)) {
-            controller.show(WindowInsetsCompat.Type.statusBars());
-        } else {
-            controller.hide(WindowInsetsCompat.Type.statusBars());
+        // A live task still consumes status bar insets during the remote animation.
+        // Hide the contents on our window so the task keeps its normal layout.
+        View decor = getWindow().getDecorView();
+        int current = decor.getSystemUiVisibility();
+        int updated = shouldShowStatusBar(state)
+                ? current & ~STATUS_BAR_CONTENT_FLAGS : current | STATUS_BAR_CONTENT_FLAGS;
+        if (current != updated) {
+            decor.setSystemUiVisibility(updated);
         }
     }
 
