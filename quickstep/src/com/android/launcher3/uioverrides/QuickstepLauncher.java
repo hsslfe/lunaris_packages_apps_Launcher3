@@ -89,7 +89,6 @@ import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_5
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
-import android.animation.ValueAnimator;
 import android.app.ActivityOptions;
 import android.app.AppGlobals;
 import android.content.Context;
@@ -184,6 +183,7 @@ import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.bubbles.BubbleBarController;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.uioverrides.states.OverviewState;
 import com.android.launcher3.uioverrides.states.QuickstepAtomicAnimationFactory;
 import com.android.launcher3.uioverrides.touchcontrollers.NavBarToHomeTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.NoButtonNavbarToOverviewTouchController;
@@ -364,14 +364,14 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 }
             };
 
-    private boolean shouldShowStatusBar(LauncherState state) {
-        boolean inRecents = state == OVERVIEW || state == OVERVIEW_MODAL_TASK
-                || state == OVERVIEW_SPLIT_SELECT;
+    public boolean shouldShowStatusBar(LauncherState state) {
+        // The app-to-overview gesture prepares BACKGROUND_APP before OVERVIEW.
+        boolean inRecents = state instanceof OverviewState;
         return (inRecents ? LauncherPrefs.RECENTS_SHOW_STATUS_BAR
                 : LauncherPrefs.SHOW_STATUS_BAR).get(this);
     }
 
-    private void updateStatusBarVisibility(LauncherState state) {
+    public void updateStatusBarVisibility(LauncherState state) {
         WindowInsetsControllerCompat controller =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (shouldShowStatusBar(state)) {
@@ -379,29 +379,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         } else {
             controller.hide(WindowInsetsCompat.Type.statusBars());
         }
-    }
-
-    void scheduleStatusBarHide(LauncherState target, PendingAnimation animation) {
-        LauncherState source = getStateManager().getCurrentStableState();
-        // Overview already applies its preference at transition start.
-        if (target == OVERVIEW || shouldShowStatusBar(target) || !shouldShowStatusBar(source)) {
-            return;
-        }
-        animation.addOnFrameListener(new ValueAnimator.AnimatorUpdateListener() {
-            private boolean mHidden;
-
-            @Override
-            public void onAnimationUpdate(ValueAnimator animator) {
-                boolean hide = animator.getAnimatedFraction() >= 0.5f;
-                if (hide != mHidden) {
-                    mHidden = hide;
-                    updateStatusBarVisibility(hide ? target : source);
-                }
-            }
-        });
-        animation.addEndListener(success -> {
-            if (!success) updateStatusBarVisibility(getStateManager().getCurrentStableState());
-        });
     }
 
     private void setupBlurState() {
@@ -869,9 +846,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             mUnlockAnimationController.cancel();
         }
         super.onStateSetStart(state);
-        if (state == OVERVIEW) {
-            updateStatusBarVisibility(state);
-        }
+        updateStatusBarVisibility(state);
     }
 
     @Override
