@@ -289,11 +289,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     private static final String TRACE_RELAYOUT_CLASS =
             SystemProperties.get("persist.debug.trace_request_layout_class", null);
 
-    private static final int STATUS_BAR_CONTENT_FLAGS = StatusBarManager.DISABLE_CLOCK
-            | StatusBarManager.DISABLE_NOTIFICATION_ICONS
-            | StatusBarManager.DISABLE_SYSTEM_INFO
-            | StatusBarManager.DISABLE_ONGOING_CALL_CHIP;
-
     protected static final String RING_APPEAR_ANIMATION_PREFIX = "RingAppearAnimation\t";
 
     private static boolean sIsNewProcess = true;
@@ -379,8 +374,8 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         // Hide the contents on our window so the task keeps its normal layout.
         View decor = getWindow().getDecorView();
         int current = decor.getSystemUiVisibility();
-        int updated = shouldShowStatusBar(state)
-                ? current & ~STATUS_BAR_CONTENT_FLAGS : current | STATUS_BAR_CONTENT_FLAGS;
+        int mask = StatusBarManager.DISABLE_LAUNCHER_STATUS_BAR;
+        int updated = shouldShowStatusBar(state) ? current & ~mask : current | mask;
         if (current != updated) {
             decor.setSystemUiVisibility(updated);
         }
@@ -872,7 +867,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         if (mMemInfoView != null && state == OVERVIEW) {
             mMemInfoView.finishHomeEntryFade();
         }
-        updateStatusBarVisibility(state);
+        updateStatusBarVisibility(getStateManager().getState());
         handlePendingActivityRequest();
 
         switch (state.ordinal) {
