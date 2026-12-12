@@ -122,7 +122,9 @@ public class SettingsRecents extends ComposeSettingsActivity
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
 
             getPreferenceManager().setSharedPreferencesName(LauncherFiles.SHARED_PREFERENCES_KEY);
-            LauncherPrefs.get(requireContext()).migrateRecentsButtonOutline();
+            LauncherPrefs prefs = LauncherPrefs.get(requireContext());
+            prefs.migrateRecentsButtonOutline();
+            prefs.migrateRecentsCardWidth();
             setPreferencesFromResource(R.xml.launcher_recents_preferences, rootKey);
 
             PreferenceScreen screen = getPreferenceScreen();

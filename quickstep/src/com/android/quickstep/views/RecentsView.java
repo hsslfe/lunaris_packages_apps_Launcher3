@@ -1283,8 +1283,6 @@ public abstract class RecentsView<
                     requestLayout();
                 } else if (LauncherPrefs.RECENTS_TASK_OUTLINE.getSharedPrefKey().equals(key)
                         || LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.getSharedPrefKey().equals(key)
-                        || LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE_WIDTH.getSharedPrefKey()
-                                .equals(key)
                         || LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.getSharedPrefKey().equals(key)
                         || LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.getSharedPrefKey().equals(key)) {
                     updateTaskOutlinePreferences();
@@ -1341,9 +1339,7 @@ public abstract class RecentsView<
         mTaskOutlineEnabled = mTaskEdgeOutline
                 || LauncherPrefs.RECENTS_TASK_OUTLINE.get(getContext());
         mTaskOutlineColor = LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.get(getContext());
-        mTaskOutlineWidthDp = mTaskEdgeOutline
-                ? LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE_WIDTH.get(getContext())
-                : LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.get(getContext());
+        mTaskOutlineWidthDp = LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.get(getContext());
         if (mTaskOutlineEnabled) {
             doScrollScale();
         } else {

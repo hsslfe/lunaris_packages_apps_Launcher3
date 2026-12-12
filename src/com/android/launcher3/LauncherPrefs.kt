@@ -98,6 +98,23 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         editor.putBoolean(migrated, true).apply()
     }
 
+    fun migrateRecentsCardWidth() {
+        migrateRecentsCardWidth(getSharedPrefs(RECENTS_TASK_OUTLINE_WIDTH))
+    }
+
+    private fun migrateRecentsCardWidth(prefs: SharedPreferences) {
+        val fadedWidth = "pref_recents_task_edge_outline_width"
+        if (!prefs.contains(fadedWidth)) return
+
+        val editor = prefs.edit()
+        if (prefs.getBoolean(RECENTS_TASK_EDGE_OUTLINE.sharedPrefKey, false)) {
+            // Preserve the original button style before replacing the card width.
+            migrateRecentsButtonOutline(prefs)
+            editor.putInt(RECENTS_TASK_OUTLINE_WIDTH.sharedPrefKey, prefs.getInt(fadedWidth, 2))
+        }
+        editor.remove(fadedWidth).apply()
+    }
+
     private fun migrateSearchBarBlurPreference(prefs: SharedPreferences): SharedPreferences {
         val legacyKey = "pref_compact_search_bar_blur"
         val key = SEARCH_BAR_BLUR.sharedPrefKey
@@ -131,6 +148,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val sp = getSharedPrefs(item)
         if (item == SEARCH_BAR_BLUR) {
             migrateSearchBarBlurPreference(sp)
+        } else if (item === RECENTS_TASK_OUTLINE_WIDTH) {
+            migrateRecentsCardWidth(sp)
         } else if (item === RECENTS_ACTION_OUTLINE_WIDTH || item === RECENTS_ACTION_OUTLINE_COLOR) {
             migrateRecentsButtonOutline(sp)
         }
@@ -395,8 +414,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
             }
         @JvmField val RECENTS_TASK_EDGE_OUTLINE =
             backedUpItem("pref_recents_task_edge_outline", false)
-        @JvmField val RECENTS_TASK_EDGE_OUTLINE_WIDTH =
-            backedUpItem("pref_recents_task_edge_outline_width", 2)
         @JvmField val RECENTS_TASK_OUTLINE_WIDTH = backedUpItem("pref_recents_task_outline_width", 2)
         @JvmField val RECENTS_TASK_OUTLINE_COLOR =
             backedUpItem("pref_recents_task_outline_color", Int::class.java) { Themes.getColorAccent(it) }
