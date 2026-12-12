@@ -1282,6 +1282,9 @@ public abstract class RecentsView<
                     updatePageOffsets();
                     requestLayout();
                 } else if (LauncherPrefs.RECENTS_TASK_OUTLINE.getSharedPrefKey().equals(key)
+                        || LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.getSharedPrefKey().equals(key)
+                        || LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE_WIDTH.getSharedPrefKey()
+                                .equals(key)
                         || LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.getSharedPrefKey().equals(key)
                         || LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.getSharedPrefKey().equals(key)) {
                     updateTaskOutlinePreferences();
@@ -1329,18 +1332,23 @@ public abstract class RecentsView<
     }
 
     private boolean mTaskOutlineEnabled;
+    private boolean mTaskEdgeOutline;
     private int mTaskOutlineColor;
     private int mTaskOutlineWidthDp;
 
     private void updateTaskOutlinePreferences() {
-        mTaskOutlineEnabled = LauncherPrefs.RECENTS_TASK_OUTLINE.get(getContext());
+        mTaskEdgeOutline = LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.get(getContext());
+        mTaskOutlineEnabled = mTaskEdgeOutline
+                || LauncherPrefs.RECENTS_TASK_OUTLINE.get(getContext());
         mTaskOutlineColor = LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.get(getContext());
-        mTaskOutlineWidthDp = LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.get(getContext());
+        mTaskOutlineWidthDp = mTaskEdgeOutline
+                ? LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE_WIDTH.get(getContext())
+                : LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.get(getContext());
         if (mTaskOutlineEnabled) {
             doScrollScale();
         } else {
             for (TaskView task : getTaskViews()) {
-                task.setTaskOutline(0f, mTaskOutlineColor, mTaskOutlineWidthDp);
+                task.setTaskOutline(0f, mTaskOutlineColor, mTaskOutlineWidthDp, false);
             }
         }
     }
@@ -7197,7 +7205,8 @@ public abstract class RecentsView<
                 edge = Math.max(0f, 1f - Math.abs(distance) / (size * 0.5f));
                 edge *= progress;
             }
-            taskView.setTaskOutline(edge, mTaskOutlineColor, mTaskOutlineWidthDp);
+            taskView.setTaskOutline(edge, mTaskOutlineColor, mTaskOutlineWidthDp,
+                    mTaskEdgeOutline);
         }
         if (!custom && taskView.getRecentsScale() == 1f
                 && taskView.getRecentsPrimaryTranslation() == 0f) {
