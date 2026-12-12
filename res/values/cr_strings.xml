@@ -221,15 +221,21 @@
     <string name="recents_screenshot_title">Screenshot</string>
     <string name="recents_clear_all_title">Clear all</string>
     <string name="recents_lens_title">Share</string>
-    <string name="recents_task_outline_title">Current task outline</string>
+    <string name="recents_outlines_title">Outlines</string>
+    <string name="recents_outlines_summary">Customize recent app cards and overview buttons separately</string>
+    <string name="recents_card_outline_category">Recent app card</string>
+    <string name="recents_button_outline_category">Overview buttons</string>
+    <string name="recents_action_outline_color_title">Button outline color</string>
+    <string name="recents_action_outline_width_title">Button outline width</string>
+    <string name="recents_task_outline_title">Full card outline</string>
     <string name="recents_task_outline_summary">Outline the current card as you browse recent apps</string>
-    <string name="recents_action_outline_title">Overview action button outlines</string>
-    <string name="recents_action_outline_summary">Use the card outline color and width for all Recents action buttons</string>
-    <string name="recents_task_outline_color_title">Outline color</string>
+    <string name="recents_action_outline_title">Button outlines</string>
+    <string name="recents_action_outline_summary">Outline overview actions and Clear all</string>
+    <string name="recents_task_outline_color_title">Card outline color</string>
     <string name="recents_task_edge_outline_title">Faded top and bottom outline</string>
     <string name="recents_task_edge_outline_summary">Replace the current card’s full outline with top and bottom strokes that fade around the corners</string>
     <string name="recents_task_edge_outline_width_title">Faded outline width</string>
-    <string name="recents_task_outline_width_title">Outline width</string>
+    <string name="recents_task_outline_width_title">Full outline width</string>
     <string name="recents_task_corner_radius_title">Task corner radius</string>
     <string name="recents_task_corner_radius_default">Default</string>
 

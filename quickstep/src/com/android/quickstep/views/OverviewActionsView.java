@@ -192,17 +192,17 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
         static boolean usesPreference(String key) {
             return LauncherPrefs.RECENTS_ACTION_OUTLINE.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.getSharedPrefKey().equals(key);
+                    || LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH.getSharedPrefKey().equals(key);
         }
 
         @Nullable
         static ActionOutline update(View button, @Nullable ActionOutline outline, int radiusRes) {
             Context context = button.getContext();
             boolean enabled = LauncherPrefs.RECENTS_ACTION_OUTLINE.get(context);
-            int width = enabled ? Math.round(LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.get(context)
+            int width = enabled ? Math.round(LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH.get(context)
                     * button.getResources().getDisplayMetrics().density) : 0;
-            int color = LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.get(context);
+            int color = LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR.get(context);
             if (button instanceof OverviewActionTextButton textButton) {
                 textButton.setActionStroke(width, color);
                 return null;

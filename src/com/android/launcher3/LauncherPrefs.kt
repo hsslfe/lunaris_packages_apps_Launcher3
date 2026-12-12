@@ -78,6 +78,26 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
     val backedUpPrefs: SharedPreferences
         get() = migrateSearchBarBlurPreference(getSharedPrefs(GRID_NAME))
 
+    // Snapshot the old shared style before the settings screen can persist slider defaults.
+    fun migrateRecentsButtonOutline() {
+        migrateRecentsButtonOutline(getSharedPrefs(RECENTS_ACTION_OUTLINE))
+    }
+
+    private fun migrateRecentsButtonOutline(prefs: SharedPreferences) {
+        val migrated = "pref_recents_button_outline_migrated"
+        if (prefs.getBoolean(migrated, false)) return
+
+        val editor = prefs.edit()
+        fun copyIfPresent(source: Item, target: Item) {
+            if (prefs.contains(source.sharedPrefKey) && !prefs.contains(target.sharedPrefKey)) {
+                editor.putInt(target.sharedPrefKey, prefs.getInt(source.sharedPrefKey, 0))
+            }
+        }
+        copyIfPresent(RECENTS_TASK_OUTLINE_WIDTH, RECENTS_ACTION_OUTLINE_WIDTH)
+        copyIfPresent(RECENTS_TASK_OUTLINE_COLOR, RECENTS_ACTION_OUTLINE_COLOR)
+        editor.putBoolean(migrated, true).apply()
+    }
+
     private fun migrateSearchBarBlurPreference(prefs: SharedPreferences): SharedPreferences {
         val legacyKey = "pref_compact_search_bar_blur"
         val key = SEARCH_BAR_BLUR.sharedPrefKey
@@ -111,6 +131,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val sp = getSharedPrefs(item)
         if (item == SEARCH_BAR_BLUR) {
             migrateSearchBarBlurPreference(sp)
+        } else if (item === RECENTS_ACTION_OUTLINE_WIDTH || item === RECENTS_ACTION_OUTLINE_COLOR) {
+            migrateRecentsButtonOutline(sp)
         }
         return when {
             item.type == String::class.java -> sp.getString(item.sharedPrefKey, default as? String)
@@ -365,6 +387,12 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val RECENTS_STYLE = backedUpItem("pref_recents_style", "default")
         @JvmField val RECENTS_TASK_OUTLINE = backedUpItem("pref_recents_task_outline", false)
         @JvmField val RECENTS_ACTION_OUTLINE = backedUpItem("pref_recents_action_outline", false)
+        @JvmField val RECENTS_ACTION_OUTLINE_WIDTH =
+            backedUpItem("pref_recents_action_outline_width", 2)
+        @JvmField val RECENTS_ACTION_OUTLINE_COLOR =
+            backedUpItem("pref_recents_action_outline_color", Int::class.java) {
+                Themes.getColorAccent(it)
+            }
         @JvmField val RECENTS_TASK_EDGE_OUTLINE =
             backedUpItem("pref_recents_task_edge_outline", false)
         @JvmField val RECENTS_TASK_EDGE_OUTLINE_WIDTH =
