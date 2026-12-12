@@ -91,6 +91,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.app.ActivityOptions;
 import android.app.AppGlobals;
+import android.app.StatusBarManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -129,9 +130,6 @@ import androidx.annotation.BinderThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.launcher3.AbstractFloatingView;
@@ -372,12 +370,14 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     public void updateStatusBarVisibility(LauncherState state) {
-        WindowInsetsControllerCompat controller =
-                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (shouldShowStatusBar(state)) {
-            controller.show(WindowInsetsCompat.Type.statusBars());
-        } else {
-            controller.hide(WindowInsetsCompat.Type.statusBars());
+        // A live task still consumes status bar insets during the remote animation.
+        // Hide the contents on our window so the task keeps its normal layout.
+        View decor = getWindow().getDecorView();
+        int current = decor.getSystemUiVisibility();
+        int mask = StatusBarManager.DISABLE_LAUNCHER_STATUS_BAR;
+        int updated = shouldShowStatusBar(state) ? current & ~mask : current | mask;
+        if (current != updated) {
+            decor.setSystemUiVisibility(updated);
         }
     }
 
@@ -867,7 +867,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         if (mMemInfoView != null && state == OVERVIEW) {
             mMemInfoView.finishHomeEntryFade();
         }
-        updateStatusBarVisibility(state);
+        updateStatusBarVisibility(getStateManager().getState());
         handlePendingActivityRequest();
 
         switch (state.ordinal) {
