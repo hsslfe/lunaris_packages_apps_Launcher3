@@ -17,9 +17,13 @@
 
 package com.android.quickstep.views;
 
+import static com.android.app.animation.Interpolators.FAST_OUT_SLOW_IN;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
@@ -63,6 +67,7 @@ public class MemInfoView extends TextView implements Insettable {
     private static final int ALPHA_STATE_CTRL = 0;
     public static final int ALPHA_FS_PROGRESS = 1;
     static final int ALPHA_CONTENT = 2;
+    private static final long HOME_ENTRY_FADE_DURATION_MS = 180L;
 
     private static final String TAG = "MemInfoView";
 
@@ -83,6 +88,9 @@ public class MemInfoView extends TextView implements Insettable {
 
     private DeviceProfile mDp;
     private MultiValueAlpha mAlpha;
+    private ValueAnimator mHomeEntryFade;
+    private boolean mHomeEntryOwnsStateAlpha;
+    private boolean mHomeEntryStateSettled;
     private ActivityManager mActivityManager;
 
     private Handler mHandler;
@@ -151,7 +159,82 @@ public class MemInfoView extends TextView implements Insettable {
     }
 
     public void setAlpha(int alphaType, float alpha) {
+        if (alphaType == ALPHA_STATE_CTRL && mHomeEntryOwnsStateAlpha) {
+            // State reapplication and the original transition may both write this channel.
+            // Let the entrance animator own it until the transition and fade have finished.
+            if (alpha == 0f && !LauncherPrefs.RECENTS_MEMINFO.get(getContext())) {
+                cancelHomeEntryFade(true);
+            }
+            return;
+        }
         mAlpha.get(alphaType).setValue(alpha);
+    }
+
+    /** Give Home-to-Overview a single, independent owner of the state alpha. */
+    public void startHomeEntryFade() {
+        if (mHomeEntryOwnsStateAlpha
+                || !LauncherPrefs.RECENTS_MEMINFO.get(getContext())
+                || !ValueAnimator.areAnimatorsEnabled()) {
+            return;
+        }
+
+        mHomeEntryOwnsStateAlpha = true;
+        mHomeEntryStateSettled = false;
+        mAlpha.get(ALPHA_STATE_CTRL).setValue(0f);
+
+        ValueAnimator fade = ValueAnimator.ofFloat(0f, 1f);
+        mHomeEntryFade = fade;
+        fade.setDuration(HOME_ENTRY_FADE_DURATION_MS);
+        fade.setInterpolator(FAST_OUT_SLOW_IN);
+        fade.addUpdateListener(animation -> {
+            if (mHomeEntryFade == animation) {
+                mAlpha.get(ALPHA_STATE_CTRL).setValue((float) animation.getAnimatedValue());
+            }
+        });
+        fade.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mHomeEntryFade != animation) {
+                    return;
+                }
+                mHomeEntryFade = null;
+                mAlpha.get(ALPHA_STATE_CTRL).setValue(1f);
+                releaseHomeEntryAlphaIfSettled();
+            }
+        });
+        fade.start();
+    }
+
+    public void finishHomeEntryFade() {
+        if (mHomeEntryOwnsStateAlpha) {
+            mHomeEntryStateSettled = true;
+            releaseHomeEntryAlphaIfSettled();
+        }
+    }
+
+    private void releaseHomeEntryAlphaIfSettled() {
+        if (mHomeEntryStateSettled && mHomeEntryFade == null) {
+            mHomeEntryOwnsStateAlpha = false;
+            mHomeEntryStateSettled = false;
+        }
+    }
+
+    /** Cancel before another state can animate the channel; never finish a stale fade. */
+    public void cancelHomeEntryFade(boolean hideImmediately) {
+        if (!mHomeEntryOwnsStateAlpha) {
+            return;
+        }
+
+        ValueAnimator fade = mHomeEntryFade;
+        mHomeEntryFade = null;
+        mHomeEntryOwnsStateAlpha = false;
+        mHomeEntryStateSettled = false;
+        if (fade != null) {
+            fade.cancel();
+        }
+        if (hideImmediately) {
+            mAlpha.get(ALPHA_STATE_CTRL).setValue(0f);
+        }
     }
 
     public float getAlpha(int alphaType) {
@@ -304,6 +387,7 @@ public class MemInfoView extends TextView implements Insettable {
 
     @Override
     protected void onDetachedFromWindow() {
+        cancelHomeEntryFade(false);
         stopMemoryMonitoring();
         super.onDetachedFromWindow();
     }
