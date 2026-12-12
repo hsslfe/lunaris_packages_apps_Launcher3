@@ -222,7 +222,6 @@
     <string name="recents_clear_all_title">Clear all</string>
     <string name="recents_lens_title">Share</string>
     <string name="recents_outlines_title">Outlines</string>
-    <string name="recents_outlines_summary">Customize recent app cards and overview buttons separately</string>
     <string name="recents_card_outline_category">Recent app card</string>
     <string name="recents_button_outline_category">Overview buttons</string>
     <string name="recents_action_outline_color_title">Button outline color</string>
