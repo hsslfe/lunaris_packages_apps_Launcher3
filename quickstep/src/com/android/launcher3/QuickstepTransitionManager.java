@@ -406,10 +406,13 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 ? RECENTS_LAUNCH_DURATION
                 : LAUNCHER_APP_OPEN_DURATION, AppAnimationSpeed.getLaunchScale(mLauncher));
 
-        long statusBarTransitionDelay = Math.max(0, duration - STATUS_BAR_TRANSITION_DURATION
-                - STATUS_BAR_TRANSITION_PRE_DELAY);
-      ActivityOptions options = ActivityOptions.makeRemoteAnimation(
-              new RemoteAnimationAdapter(appLaunchRunner, duration, statusBarTransitionDelay),
+        long statusBarTransitionDelay = mLauncher.shouldShowStatusBar(
+                mLauncher.getStateManager().getState())
+                ? Math.max(0, duration - STATUS_BAR_TRANSITION_DURATION
+                        - STATUS_BAR_TRANSITION_PRE_DELAY)
+                : 0;
+        ActivityOptions options = ActivityOptions.makeRemoteAnimation(
+                new RemoteAnimationAdapter(appLaunchRunner, duration, statusBarTransitionDelay),
               new RemoteTransition(appLaunchRemoteTransition, mLauncher.getIApplicationThread(),
                     "QuickstepLaunch"));
         IRemoteCallback endCallback = completeRunnableListCallback(onEndCallback, mLauncher);

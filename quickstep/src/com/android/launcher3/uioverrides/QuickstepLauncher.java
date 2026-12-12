@@ -183,6 +183,7 @@ import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.bubbles.BubbleBarController;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.uioverrides.states.OverviewState;
 import com.android.launcher3.uioverrides.states.QuickstepAtomicAnimationFactory;
 import com.android.launcher3.uioverrides.touchcontrollers.NavBarToHomeTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.NoButtonNavbarToOverviewTouchController;
@@ -363,14 +364,17 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 }
             };
 
-    private void updateStatusBarVisibility(LauncherState state) {
-        boolean inRecents = state == OVERVIEW || state == OVERVIEW_MODAL_TASK
-                || state == OVERVIEW_SPLIT_SELECT;
-        boolean visible = (inRecents ? LauncherPrefs.RECENTS_SHOW_STATUS_BAR
+    public boolean shouldShowStatusBar(LauncherState state) {
+        // The app-to-overview gesture prepares BACKGROUND_APP before OVERVIEW.
+        boolean inRecents = state instanceof OverviewState;
+        return (inRecents ? LauncherPrefs.RECENTS_SHOW_STATUS_BAR
                 : LauncherPrefs.SHOW_STATUS_BAR).get(this);
+    }
+
+    public void updateStatusBarVisibility(LauncherState state) {
         WindowInsetsControllerCompat controller =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (visible) {
+        if (shouldShowStatusBar(state)) {
             controller.show(WindowInsetsCompat.Type.statusBars());
         } else {
             controller.hide(WindowInsetsCompat.Type.statusBars());
@@ -842,9 +846,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             mUnlockAnimationController.cancel();
         }
         super.onStateSetStart(state);
-        if (state == OVERVIEW) {
-            updateStatusBarVisibility(state);
-        }
+        updateStatusBarVisibility(state);
     }
 
     @Override
