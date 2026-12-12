@@ -26,9 +26,11 @@ import android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.util.AttributeSet
@@ -753,15 +755,23 @@ constructor(
     private var taskOutlineAlpha = 0f
     private var taskOutlineColor = Color.TRANSPARENT
     private var taskOutlineWidthDp = 0
+    private var taskEdgeOutline = false
+    private var edgeGradient: LinearGradient? = null
+    private var gradientTop = 0
+    private var gradientBottom = 0
+    private var gradientDepth = 0f
+    private var gradientStroke = 0f
     private val taskOutlinePaint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
         }
     }
 
-    fun setTaskOutline(alpha: Float, color: Int, widthDp: Int) {
+    fun setTaskOutline(alpha: Float, color: Int, widthDp: Int, edgesOnly: Boolean) {
         if (taskOutlineAlpha == alpha && taskOutlineColor == color &&
-            taskOutlineWidthDp == widthDp) return
+            taskOutlineWidthDp == widthDp && taskEdgeOutline == edgesOnly) return
+        if (!edgesOnly || taskOutlineColor != color) edgeGradient = null
+        taskEdgeOutline = edgesOnly
         taskOutlineAlpha = alpha
         taskOutlineColor = color
         taskOutlineWidthDp = widthDp
@@ -775,6 +785,7 @@ constructor(
         paint.strokeWidth = taskOutlineWidthDp * resources.displayMetrics.density
         paint.color = taskOutlineColor
         paint.alpha = (Color.alpha(taskOutlineColor) * taskOutlineAlpha).toInt()
+        paint.shader = if (taskEdgeOutline) getEdgeGradient(paint.strokeWidth) else null
         val inset = paint.strokeWidth / 2f
         val radius = (thumbnailFullscreenParams.currentCornerRadius - inset).coerceAtLeast(0f)
         canvas.drawRoundRect(
@@ -782,6 +793,36 @@ constructor(
             thumbnailBounds.right - inset, thumbnailBounds.bottom - inset,
             radius, radius, paint,
         )
+    }
+
+    // Keep the horizontal strokes solid and reach zero opacity at the vertical tangents.
+    // Scroll alpha stays on the paint so scrolling can reuse the same shader.
+    private fun getEdgeGradient(stroke: Float): LinearGradient {
+        val top = thumbnailBounds.top
+        val bottom = thumbnailBounds.bottom
+        val height = (bottom - top).toFloat()
+        val depth = thumbnailFullscreenParams.currentCornerRadius
+            .coerceAtLeast(stroke * 2f)
+            .coerceAtMost(minOf(height, thumbnailBounds.width().toFloat()) / 2f)
+        val cached = edgeGradient
+        if (cached != null && gradientTop == top && gradientBottom == bottom &&
+            gradientDepth == depth && gradientStroke == stroke) return cached
+
+        gradientTop = top
+        gradientBottom = bottom
+        gradientDepth = depth
+        gradientStroke = stroke
+        val fade = depth / height
+        val solid = minOf(stroke / height, fade / 2f)
+        // Paint already supplies the selected color's alpha.
+        val opaque = taskOutlineColor or Color.BLACK
+        val clear = opaque and 0x00ffffff
+        return LinearGradient(
+            0f, top.toFloat(), 0f, bottom.toFloat(),
+            intArrayOf(opaque, opaque, clear, clear, opaque, opaque),
+            floatArrayOf(0f, solid, fade, 1f - fade, 1f - solid, 1f),
+            Shader.TileMode.CLAMP,
+        ).also { edgeGradient = it }
     }
 
     override fun draw(canvas: Canvas) {
@@ -831,7 +872,7 @@ constructor(
     }
 
     override fun onRecycle() {
-        setTaskOutline(0f, Color.TRANSPARENT, 0)
+        setTaskOutline(0f, Color.TRANSPARENT, 0, false)
         isBeingDraggedForDismissal = false
         isBeingDismissed = false
         isLocked = false
