@@ -842,18 +842,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public void onStateSetStart(LauncherState state) {
-        if (mMemInfoView != null) {
-            LauncherState fromState = getStateManager().getCurrentStableState();
-            if (state == OVERVIEW) {
-                if (fromState == NORMAL || fromState == LauncherState.HINT_STATE
-                        || fromState == LauncherState.HINT_STATE_TWO_BUTTON) {
-                    mMemInfoView.startHomeEntryFade();
-                }
-            } else {
-                // Keep the existing instant hide on return to Home, including interrupted entry.
-                mMemInfoView.cancelHomeEntryFade(state == NORMAL);
-            }
-        }
         if (mUnlockAnimationController != null && state != NORMAL) {
             mUnlockAnimationController.cancel();
         }
@@ -864,9 +852,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     public void onStateSetEnd(LauncherState state) {
         super.onStateSetEnd(state);
-        if (mMemInfoView != null && state == OVERVIEW) {
-            mMemInfoView.finishHomeEntryFade();
-        }
         updateStatusBarVisibility(getStateManager().getState());
         handlePendingActivityRequest();
 
