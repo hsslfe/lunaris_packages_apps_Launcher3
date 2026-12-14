@@ -181,6 +181,7 @@ import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.bubbles.BubbleBarController;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.uioverrides.states.BackgroundAppState;
 import com.android.launcher3.uioverrides.states.OverviewState;
 import com.android.launcher3.uioverrides.states.QuickstepAtomicAnimationFactory;
 import com.android.launcher3.uioverrides.touchcontrollers.NavBarToHomeTouchController;
@@ -363,7 +364,11 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             };
 
     public boolean shouldShowStatusBar(LauncherState state) {
-        // The app-to-overview gesture prepares BACKGROUND_APP before OVERVIEW.
+        // Every swipe from an app prepares BACKGROUND_APP, even a fling home.
+        // Leave the app's bar alone until setEndTarget selects Home or Overview.
+        if (state instanceof BackgroundAppState) {
+            return true;
+        }
         boolean inRecents = state instanceof OverviewState;
         return (inRecents ? LauncherPrefs.RECENTS_SHOW_STATUS_BAR
                 : LauncherPrefs.SHOW_STATUS_BAR).get(this);
