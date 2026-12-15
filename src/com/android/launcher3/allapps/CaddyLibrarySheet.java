@@ -22,6 +22,7 @@ import android.util.Pair;
 import android.view.CrossWindowBlurListeners;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -95,6 +96,10 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     private float mStartScale = 0.92f;
     private float mScrimProgress = 0f;
     private int mLastBlurRadius = 0;
+    private boolean mOutsideTap;
+    private float mDownX;
+    private float mDownY;
+    private final int mTouchSlop;
     private boolean mIsClosing = false;
     private int mMaxRecyclerHeight = 0;
 
@@ -113,6 +118,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             boolean editing, Runnable onFavoritesChanged, @Nullable View sourceView) {
         super(activityContext.asContext(), null);
         mActivityContext = activityContext;
+        mTouchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         mDragController = activityContext.getDragController();
         mApps = List.copyOf(apps);
         mFilteredApps = new ArrayList<>(apps);
@@ -822,34 +828,44 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     }
 
     @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        if (mIsClosing) {
-            return true;
-        }
-        if (event.getAction() == MotionEvent.ACTION_DOWN
-                && !mActivityContext.getDragLayer().isEventOverView(mPanel, event)) {
-            close(true);
-            return true;
-        }
-        return true;
-    }
-
-    @Override
     public boolean onControllerInterceptTouchEvent(MotionEvent event) {
-        if (mIsClosing) {
-            return true;
-        }
-        if (event.getAction() == MotionEvent.ACTION_DOWN
-                && !mActivityContext.getDragLayer().isEventOverView(mPanel, event)) {
-            close(true);
-            return true;
-        }
-        return false;
+        if (mIsClosing) return true;
+        if (event.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
+        trackOutsideTap(event);
+        return mOutsideTap;
     }
 
     @Override
-    public boolean onControllerTouchEvent(MotionEvent ev) {
+    public boolean onControllerTouchEvent(MotionEvent event) {
+        return onTouchEvent(event);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (!mIsClosing) trackOutsideTap(event);
         return true;
+    }
+
+    // Edge Back also starts outside the panel. Closing on DOWN removes the sheet from
+    // Back dispatch before the system can cancel this touch stream and invoke Back.
+    private void trackOutsideTap(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            mDownX = event.getX();
+            mDownY = event.getY();
+            mOutsideTap = !mActivityContext.getDragLayer().isEventOverView(mPanel, event);
+            return;
+        }
+        if (!mOutsideTap) return;
+        float dx = event.getX() - mDownX;
+        float dy = event.getY() - mDownY;
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN
+                || dx * dx + dy * dy > mTouchSlop * mTouchSlop) {
+            mOutsideTap = false;
+        } else if (action == MotionEvent.ACTION_UP) {
+            mOutsideTap = false;
+            if (!mActivityContext.getDragLayer().isEventOverView(mPanel, event)) close(true);
+        }
     }
 
     @Override
