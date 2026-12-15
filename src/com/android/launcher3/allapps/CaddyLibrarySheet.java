@@ -27,7 +27,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.animation.PathInterpolator;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -67,8 +66,6 @@ import java.util.function.Consumer;
 public class CaddyLibrarySheet extends AbstractFloatingView implements DragController.DragListener {
     private static final int MAX_PANEL_WIDTH_DP = 380;
     private static final int MAX_RECYCLER_HEIGHT_DP = 420;
-    private static final PathInterpolator OPEN_INTERPOLATOR = new PathInterpolator(0.25f, 0.0f, 0.15f, 1.0f);
-    private static final PathInterpolator CLOSE_INTERPOLATOR = new PathInterpolator(0.20f, 0.0f, 0.10f, 1.0f);
 
     private final ActivityContext mActivityContext;
     private final View mSourceView;
@@ -93,7 +90,6 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
 
     private ValueAnimator mCurrentAnimator;
     private OneShotPreDrawListener mOpenListener;
-    private float mStartScale = 0.92f;
     private float mScrimProgress = 0f;
     private int mLastBlurRadius = 0;
     private boolean mOutsideTap;
@@ -103,16 +99,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     private boolean mIsClosing = false;
     private int mMaxRecyclerHeight = 0;
 
-    private static class IconTransition {
-        View view;
-        float targetDx;
-        float targetDy;
-        float targetScale;
-        float targetAlpha;
-        float stagger;
-    }
-
-    private final List<IconTransition> mIconTransitions = new ArrayList<>();
+    private final List<CategoryAnimation.Icon> mIconTransitions = new ArrayList<>();
 
     private CaddyLibrarySheet(ActivityContext activityContext, String title, List<AppInfo> apps,
             boolean editing, Runnable onFavoritesChanged, @Nullable View sourceView) {
@@ -444,10 +431,6 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             if (child == null)
                 continue;
 
-            IconTransition it = new IconTransition();
-            it.view = child;
-            it.stagger = Math.min(0.18f, i * 0.035f);
-
             int adapterPos = mRecycler.getChildAdapterPosition(child);
             int appIndex = adapterPos >= 0 && adapterPos < mFilteredApps.size()
                     ? mApps.indexOf(mFilteredApps.get(adapterPos)) : -1;
@@ -484,12 +467,13 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
                 child.setPivotY(child.getHeight() / 2f);
             }
 
-            if (sourcePreview != null && sourcePreview.isAttachedToWindow()) {
+            boolean hasPreview = sourcePreview != null && sourcePreview.isAttachedToWindow();
+            float targetCenterX = panelCenterX;
+            float targetCenterY = panelCenterY;
+            float sizeRatio = .4f;
+            if (hasPreview) {
                 dragLayer.getDescendantRectRelativeToSelf(sourcePreview, targetDragRect);
-                float targetCenterX;
-                float targetCenterY;
                 float targetIconSize;
-
                 BubbleTextView targetBtv = sourcePreview instanceof BubbleTextView b ? b : null;
                 if (targetBtv != null) {
                     targetBtv.getIconBounds(iconBounds);
@@ -508,15 +492,8 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
                     targetIconSize = Math.min(targetDragRect.width(), targetDragRect.height());
                 }
 
-                it.targetDx = (targetCenterX - panelCenterX) / mStartScale - (itemIconCenterX - panelCenterX);
-                it.targetDy = (targetCenterY - panelCenterY) / mStartScale - (itemIconCenterY - panelCenterY);
-
-                float desiredScale = targetIconSize / itemIconSize;
-                it.targetScale = Math.max(0.35f, Math.min(2.0f, desiredScale / mStartScale));
-                it.targetAlpha = 1f;
+                sizeRatio = targetIconSize / itemIconSize;
             } else {
-                float targetCenterX = panelCenterX;
-                float targetCenterY = panelCenterY;
                 if (mSourceView instanceof ViewGroup group && group.getChildCount() > 1
                         && group.getChildAt(1) instanceof GridLayout grid && grid.getChildCount() > 3) {
                     View previewGrid = grid.getChildAt(3);
@@ -529,38 +506,21 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
                     targetCenterX = mSourceRect.centerX();
                     targetCenterY = mSourceRect.centerY();
                 }
-                it.targetDx = (targetCenterX - panelCenterX) / mStartScale - (itemIconCenterX - panelCenterX);
-                it.targetDy = (targetCenterY - panelCenterY) / mStartScale - (itemIconCenterY - panelCenterY);
-                it.targetScale = 0.4f / mStartScale;
-                it.targetAlpha = 0f;
             }
-
-            mIconTransitions.add(it);
+            float dx = (targetCenterX - panelCenterX) / CategoryAnimation.START_SCALE
+                    - (itemIconCenterX - panelCenterX);
+            float dy = (targetCenterY - panelCenterY) / CategoryAnimation.START_SCALE
+                    - (itemIconCenterY - panelCenterY);
+            mIconTransitions.add(new CategoryAnimation.Icon(
+                    child, childBtv, i, dx, dy, sizeRatio, hasPreview));
         }
     }
 
     private void resetIconTransitions() {
-        for (IconTransition it : mIconTransitions) {
-            if (it.view != null) {
-                it.view.setTranslationX(0f);
-                it.view.setTranslationY(0f);
-                it.view.setScaleX(1f);
-                it.view.setScaleY(1f);
-                it.view.setAlpha(1f);
-                BubbleTextView btv = it.view instanceof BubbleTextView b ? b
-                        : (it.view instanceof ViewGroup vg && vg.getChildCount() > 0
-                                && vg.getChildAt(0) instanceof BubbleTextView b2 ? b2 : null);
-                if (btv != null) {
-                    BubbleTextView.TEXT_ALPHA_PROPERTY.set(btv, 1f);
-                }
-            }
-        }
-        if (mHeading != null) {
-            mHeading.setAlpha(1f);
-        }
-        if (mSearch != null) {
-            mSearch.setAlpha(1f);
-        }
+        for (CategoryAnimation.Icon icon : mIconTransitions) icon.apply(1f);
+        mIconTransitions.clear();
+        mHeading.setAlpha(1f);
+        mSearch.setAlpha(1f);
     }
 
     private void animateOpen() {
@@ -570,8 +530,6 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             finishOpen();
             return;
         }
-
-        mStartScale = 0.92f;
 
         mPanel.setPivotX(targetWidth / 2f);
         mPanel.setPivotY(targetHeight / 2f);
@@ -583,9 +541,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
         applyAnimationProgress(0f);
 
         cancelAnimation();
-        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(300);
-        animator.setInterpolator(OPEN_INTERPOLATOR);
+        ValueAnimator animator = CategoryAnimation.animator(true, 0f);
         animator.addUpdateListener(animation -> {
             float progress = (float) animation.getAnimatedValue();
             applyAnimationProgress(progress);
@@ -622,7 +578,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     }
 
     private void applyAnimationProgress(float progress) {
-        float scale = Utilities.mapRange(progress, mStartScale, 1f);
+        float scale = CategoryAnimation.panelScale(progress);
         mPanel.setScaleX(scale);
         mPanel.setScaleY(scale);
         mPanel.setTranslationX(0f);
@@ -632,7 +588,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
         float bgAlpha = Utilities.boundToRange(progress, 0f, 1f);
         mPanel.setPanelBackgroundAlpha(bgAlpha);
 
-        float headerAlpha = Utilities.boundToRange((progress - 0.20f) / 0.80f, 0f, 1f);
+        float headerAlpha = CategoryAnimation.headerAlpha(progress);
         if (mHeading != null) {
             mHeading.setAlpha(headerAlpha);
         }
@@ -640,37 +596,8 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             mSearch.setAlpha(headerAlpha);
         }
 
-        float textAlpha = Utilities.boundToRange((progress - 0.35f) / 0.65f, 0f, 1f);
-
-        for (IconTransition it : mIconTransitions) {
-            if (it.view == null)
-                continue;
-
-            float iconProgress = Utilities.boundToRange(
-                    (progress - it.stagger) / (1f - it.stagger), 0f, 1f);
-
-            float tx = Utilities.mapRange(iconProgress, it.targetDx, 0f);
-            float ty = Utilities.mapRange(iconProgress, it.targetDy, 0f);
-            it.view.setTranslationX(tx);
-            it.view.setTranslationY(ty);
-
-            float s = Utilities.mapRange(iconProgress, it.targetScale, 1f);
-            it.view.setScaleX(s);
-            it.view.setScaleY(s);
-
-            if (it.targetAlpha < 1f) {
-                float extraAlpha = Utilities.boundToRange((iconProgress - 0.35f) / 0.65f, 0f, 1f);
-                it.view.setAlpha(extraAlpha);
-            } else {
-                it.view.setAlpha(1f);
-            }
-
-            BubbleTextView btv = it.view instanceof BubbleTextView b ? b
-                    : (it.view instanceof ViewGroup vg && vg.getChildCount() > 0
-                            && vg.getChildAt(0) instanceof BubbleTextView b2 ? b2 : null);
-            if (btv != null) {
-                BubbleTextView.TEXT_ALPHA_PROPERTY.set(btv, textAlpha);
-            }
+        for (int i = 0; i < mIconTransitions.size(); i++) {
+            mIconTransitions.get(i).apply(progress);
         }
 
         mScrimProgress = progress;
@@ -911,10 +838,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             hideSourceView();
         }
 
-        ValueAnimator animator = ValueAnimator.ofFloat(fromProgress, 0f);
-        long duration = Math.max(100, (long) (250 * fromProgress));
-        animator.setDuration(duration);
-        animator.setInterpolator(CLOSE_INTERPOLATOR);
+        ValueAnimator animator = CategoryAnimation.animator(false, fromProgress);
         animator.addUpdateListener(animation -> {
             float progress = (float) animation.getAnimatedValue();
             applyAnimationProgress(progress);

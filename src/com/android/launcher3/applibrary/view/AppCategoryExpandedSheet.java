@@ -1,9 +1,8 @@
 package com.android.launcher3.applibrary.view;
 
-import static com.android.app.animation.Interpolators.EMPHASIZED;
-
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Rect;
 import android.util.AttributeSet;
@@ -28,6 +27,7 @@ import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.R;
+import com.android.launcher3.allapps.CategoryAnimation;
 import com.android.launcher3.applibrary.model.AppCategoryGroup;
 import com.android.launcher3.applibrary.model.AppCategory;
 import com.android.launcher3.model.data.AppInfo;
@@ -39,27 +39,26 @@ import java.util.List;
 
 public class AppCategoryExpandedSheet extends FrameLayout implements Insettable {
 
-    public interface OnExpandedSheetDismissListener {
-        void onDismissStarted(long duration);
-        void onDismissFinished();
+    interface ProgressListener {
+        void onProgress(float progress);
     }
 
-    private View mCardView;
+    private ViewGroup mCardView;
+    private View mHeader;
+    private float mCardElevation;
     private ImageButton mBackButton;
     private TextView mTitleView;
     private RecyclerView mGridView;
     private ExpandedGridAdapter mAdapter;
     private AppCategory mCategory;
     private final ActivityContext mActivityContext;
-    private OnExpandedSheetDismissListener mDismissListener;
+    private ProgressListener mProgressListener;
     private final Rect mInsets = new Rect();
-
-    private Rect mSourceBounds;
-    private float mStartTranslationX = 0f;
-    private float mStartTranslationY = 0f;
-    private float mStartScaleX = 0.85f;
-    private float mStartScaleY = 0.85f;
-    private int mAnimationId;
+    private final List<CategoryAnimation.Icon> mIcons = new ArrayList<>();
+    private AppCategoryCardView mSource;
+    private ValueAnimator mAnimator;
+    private float mProgress;
+    private boolean mClosing;
     private OneShotPreDrawListener mPendingOpen;
 
     public AppCategoryExpandedSheet(Context context) {
@@ -79,6 +78,9 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
     protected void onFinishInflate() {
         super.onFinishInflate();
         mCardView = findViewById(R.id.expanded_sheet_card);
+        getBackground().mutate();
+        mCardElevation = mCardView.getElevation();
+        mHeader = findViewById(R.id.expanded_sheet_header);
         mBackButton = findViewById(R.id.expanded_sheet_back_button);
         mTitleView = findViewById(R.id.expanded_sheet_title);
         mGridView = findViewById(R.id.expanded_sheet_grid);
@@ -174,6 +176,7 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
     }
 
     public void refreshIcons() {
+        finishBeforeRebind();
         if (mAdapter != null) mAdapter.notifyDataSetChanged();
     }
 
@@ -181,15 +184,20 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
         if (!isOpen()) return;
         for (AppCategoryGroup group : groups) {
             if (group.getCategory() == mCategory) {
-                mAdapter.setApps(group.getApps());
+                finishBeforeRebind();
+                if (isOpen()) mAdapter.setApps(group.getApps());
                 return;
             }
         }
         hide(false);
     }
 
-    public void setOnExpandedSheetDismissListener(OnExpandedSheetDismissListener listener) {
-        mDismissListener = listener;
+    private void finishBeforeRebind() {
+        if (mAnimator != null) mAnimator.end();
+    }
+
+    void setProgressListener(ProgressListener listener) {
+        mProgressListener = listener;
     }
 
     private int calculateAdaptiveSpanCount() {
@@ -205,12 +213,11 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
         return 4;
     }
 
-    public void show(@NonNull AppCategoryGroup group, @Nullable Rect sourceBounds) {
+    public void show(@NonNull AppCategoryGroup group, @Nullable AppCategoryCardView source) {
+        if (isOpen()) hide(false);
         updateBackgroundForTheme();
-        cancelAnimations();
         mCategory = group.getCategory();
-        final int animationId = mAnimationId;
-        mSourceBounds = sourceBounds;
+        mSource = source;
         if (mTitleView != null) {
             mTitleView.setText(group.getTitleRes());
         }
@@ -227,125 +234,160 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
             mGridView.scrollToPosition(0);
         }
 
-        setVisibility(View.VISIBLE);
+        setVisibility(VISIBLE);
         setAlpha(0f);
-
         mPendingOpen = OneShotPreDrawListener.add(this, () -> {
             mPendingOpen = null;
-            if (animationId != mAnimationId || getVisibility() != VISIBLE) return;
-            if (mCardView != null) {
-                int cardWidth = mCardView.getWidth();
-                int cardHeight = mCardView.getHeight();
-
-                if (cardWidth > 0 && cardHeight > 0 && mSourceBounds != null && mSourceBounds.width() > 0 && mSourceBounds.height() > 0) {
-                    float targetCenterX = mCardView.getLeft() + cardWidth / 2f;
-                    float targetCenterY = mCardView.getTop() + cardHeight / 2f;
-
-                    float sourceCenterX = mSourceBounds.exactCenterX();
-                    float sourceCenterY = mSourceBounds.exactCenterY();
-
-                    mStartTranslationX = sourceCenterX - targetCenterX;
-                    mStartTranslationY = sourceCenterY - targetCenterY;
-                    mStartScaleX = Math.max(0.15f, (float) mSourceBounds.width() / cardWidth);
-                    mStartScaleY = Math.max(0.15f, (float) mSourceBounds.height() / cardHeight);
-                } else {
-                    mStartTranslationX = 0f;
-                    mStartTranslationY = 0f;
-                    mStartScaleX = 0.85f;
-                    mStartScaleY = 0.85f;
-                }
-
-                mCardView.setPivotX(cardWidth / 2f);
-                mCardView.setPivotY(cardHeight / 2f);
-                mCardView.setTranslationX(mStartTranslationX);
-                mCardView.setTranslationY(mStartTranslationY);
-                mCardView.setScaleX(mStartScaleX);
-                mCardView.setScaleY(mStartScaleY);
-                mCardView.setAlpha(0.5f);
-
-                mCardView.animate()
-                        .translationX(0f)
-                        .translationY(0f)
-                        .scaleX(1.0f)
-                        .scaleY(1.0f)
-                        .alpha(1.0f)
-                        .setDuration(280)
-                        .setInterpolator(EMPHASIZED)
-                        .setListener(null)
-                        .start();
+            setAlpha(1f);
+            if (hasSource()) mSource.setPreviewVisible(false);
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                applyProgress(1f);
+                return;
             }
-
-            animate()
-                    .alpha(1.0f)
-                    .setDuration(280)
-                    .setInterpolator(EMPHASIZED)
-                    .setListener(null)
-                    .start();
+            prepareIcons();
+            applyProgress(0f);
+            animateTo(true);
         });
     }
 
+    private boolean hasSource() {
+        return mSource != null && mSource.isAttachedToWindow() && mSource.showsCategory(mCategory);
+    }
+
+    private void prepareIcons() {
+        mGridView.stopScroll();
+        SpringEdgeEffectFactory.finishSpringAnimations(mGridView);
+        mCardView.setClipChildren(false);
+        mCardView.setClipToPadding(false);
+        mGridView.setClipChildren(false);
+
+        // Measure both endpoints in the same window, including scroll and RTL placement.
+        int[] xy = new int[2];
+        mCardView.getLocationInWindow(xy);
+        float cx = xy[0] + mCardView.getWidth() / 2f;
+        float cy = xy[1] + mCardView.getHeight() / 2f;
+        float originX = cx;
+        float originY = cy;
+        AppCategoryCardView source = hasSource() ? mSource : null;
+        if (source != null) {
+            View cluster = source.findViewById(R.id.card_slot_3_mini_cluster);
+            View origin = cluster.getVisibility() == VISIBLE ? cluster : source;
+            origin.getLocationInWindow(xy);
+            originX = xy[0] + origin.getWidth() / 2f;
+            originY = xy[1] + origin.getHeight() / 2f;
+        }
+        Rect bounds = new Rect();
+        for (int i = 0; i < mGridView.getChildCount(); i++) {
+            BubbleTextView icon = (BubbleTextView) mGridView.getChildAt(i);
+            int position = mGridView.getChildAdapterPosition(icon);
+            BubbleTextView preview = source == null ? null : source.previewAt(position);
+            icon.getIconBounds(bounds);
+            icon.setPivotX(bounds.exactCenterX());
+            icon.setPivotY(bounds.exactCenterY());
+            icon.getLocationInWindow(xy);
+            float x = xy[0] + bounds.exactCenterX();
+            float y = xy[1] + bounds.exactCenterY();
+            float size = Math.max(1, bounds.width());
+            float targetX = originX;
+            float targetY = originY;
+            float ratio = .4f;
+            if (preview != null) {
+                preview.getIconBounds(bounds);
+                preview.getLocationInWindow(xy);
+                targetX = xy[0] + bounds.exactCenterX();
+                targetY = xy[1] + bounds.exactCenterY();
+                ratio = bounds.width() / size;
+            }
+            // Invert the panel scale so each icon lands exactly on its preview.
+            float dx = (targetX - cx) / CategoryAnimation.START_SCALE - (x - cx);
+            float dy = (targetY - cy) / CategoryAnimation.START_SCALE - (y - cy);
+            mIcons.add(new CategoryAnimation.Icon(icon, icon, i, dx, dy, ratio, preview != null));
+        }
+    }
+
+    private void applyProgress(float progress) {
+        mProgress = progress;
+        float scale = CategoryAnimation.panelScale(progress);
+        mCardView.setScaleX(scale);
+        mCardView.setScaleY(scale);
+        mCardView.getBackground().setAlpha(Math.round(255 * progress));
+        mHeader.setAlpha(CategoryAnimation.headerAlpha(progress));
+        getBackground().setAlpha(Math.round(255 * progress));
+        mCardView.setElevation(mCardElevation * progress);
+        for (int i = 0; i < mIcons.size(); i++) mIcons.get(i).apply(progress);
+        if (mProgressListener != null) mProgressListener.onProgress(progress);
+    }
+
+    private void animateTo(boolean opening) {
+        ValueAnimator animator = CategoryAnimation.animator(opening, mProgress);
+        mAnimator = animator;
+        animator.addUpdateListener(a -> applyProgress((float) a.getAnimatedValue()));
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mAnimator != animation) return;
+                mAnimator = null;
+                if (opening) resetIcons();
+                else finishClose();
+            }
+        });
+        animator.start();
+    }
+
+    private void resetIcons() {
+        for (CategoryAnimation.Icon icon : mIcons) icon.apply(1f);
+        mIcons.clear();
+        mCardView.setClipChildren(true);
+        mCardView.setClipToPadding(true);
+        mGridView.setClipChildren(true);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return mPendingOpen != null || mAnimator != null || super.dispatchTouchEvent(event);
+    }
+
     public void hide(boolean animate) {
-        if (getVisibility() != View.VISIBLE) {
+        if (!isOpen() || (animate && mClosing)) return;
+        mClosing = true;
+        if (mPendingOpen != null) {
+            mPendingOpen.removeListener();
+            mPendingOpen = null;
+        }
+        boolean reversing = mAnimator != null;
+        if (reversing) {
+            ValueAnimator animator = mAnimator;
+            mAnimator = null;
+            animator.cancel();
+        }
+        if (!animate || !ValueAnimator.areAnimatorsEnabled() || mProgress <= 0f) {
+            finishClose();
             return;
         }
+        if (!reversing) prepareIcons();
+        animateTo(false);
+    }
 
-        cancelAnimations();
-        final int animationId = mAnimationId;
-        if (!animate) {
-            setVisibility(View.GONE);
-            clearHiddenApps();
-            setAlpha(1f);
-            if (mCardView != null) {
-                mCardView.setAlpha(1f);
-                mCardView.setTranslationX(0f);
-                mCardView.setTranslationY(0f);
-                mCardView.setScaleX(1f);
-                mCardView.setScaleY(1f);
-            }
-            if (mDismissListener != null) {
-                mDismissListener.onDismissFinished();
-            }
-            return;
-        }
-
-        long duration = 240;
-        if (mDismissListener != null) {
-            mDismissListener.onDismissStarted(duration);
-        }
-
-        if (mCardView != null) {
-            mCardView.animate()
-                    .translationX(mStartTranslationX)
-                    .translationY(mStartTranslationY)
-                    .scaleX(mStartScaleX)
-                    .scaleY(mStartScaleY)
-                    .alpha(0f)
-                    .setDuration(duration)
-                    .setInterpolator(EMPHASIZED)
-                    .start();
-        }
-
-        animate()
-                .alpha(0f)
-                .setDuration(duration)
-                .setInterpolator(EMPHASIZED)
-                .setListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (animationId != mAnimationId) return;
-                        setVisibility(View.GONE);
-                        clearHiddenApps();
-                        if (mDismissListener != null) {
-                            mDismissListener.onDismissFinished();
-                        }
-                    }
-                })
-                .start();
+    private void finishClose() {
+        setVisibility(GONE);
+        if (mSource != null && mSource.showsCategory(mCategory)) mSource.setPreviewVisible(true);
+        mSource = null;
+        mClosing = false;
+        mProgress = 0f;
+        if (mProgressListener != null) mProgressListener.onProgress(0f);
+        resetIcons();
+        mCardView.setScaleX(1f);
+        mCardView.setScaleY(1f);
+        mCardView.getBackground().setAlpha(255);
+        mCardView.setElevation(mCardElevation);
+        getBackground().setAlpha(255);
+        mHeader.setAlpha(1f);
+        setAlpha(1f);
+        clearHiddenApps();
     }
 
     private void clearHiddenApps() {
         mCategory = null;
-        mSourceBounds = null;
         if (mGridView != null) {
             mGridView.stopScroll();
             SpringEdgeEffectFactory.finishSpringAnimations(mGridView);
@@ -354,16 +396,6 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
             }
         }
         if (mAdapter != null) mAdapter.setApps(List.of());
-    }
-
-    private void cancelAnimations() {
-        ++mAnimationId;
-        if (mPendingOpen != null) {
-            mPendingOpen.removeListener();
-            mPendingOpen = null;
-        }
-        animate().setListener(null).cancel();
-        if (mCardView != null) mCardView.animate().setListener(null).cancel();
     }
 
     @Override

@@ -13,6 +13,7 @@ import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.applibrary.model.AppCategory;
 import com.android.launcher3.applibrary.model.AppCategoryGroup;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.views.ActivityContext;
@@ -22,7 +23,7 @@ import java.util.List;
 public class AppCategoryCardView extends LinearLayout {
 
     public interface OnCategoryExpandListener {
-        void onExpandCategory(AppCategoryGroup group, View sourceCardView);
+        void onExpandCategory(AppCategoryGroup group, AppCategoryCardView sourceCardView);
     }
 
     private TextView mTitleView;
@@ -112,7 +113,34 @@ public class AppCategoryCardView extends LinearLayout {
         mExpandListener = listener;
     }
 
+    boolean showsCategory(AppCategory category) {
+        return mGroup != null && mGroup.getCategory() == category;
+    }
+
+    void setPreviewVisible(boolean visible) {
+        // Keep the card and title in place while the expanded grid draws the icons.
+        float alpha = visible ? 1f : 0f;
+        ((View) mSlot0.getParent()).setAlpha(alpha);
+        ((View) mSlot2.getParent()).setAlpha(alpha);
+    }
+
+    @Nullable
+    BubbleTextView previewAt(int position) {
+        if (mGroup == null || position < 0 || position >= mGroup.getAppCount()) return null;
+        switch (position) {
+            case 0: return mSlot0;
+            case 1: return mSlot1;
+            case 2: return mSlot2;
+            case 3: return mGroup.getAppCount() <= 4 ? mSlot3Single : mMiniIcon0;
+            case 4: return mMiniIcon1;
+            case 5: return mMiniIcon2;
+            case 6: return mMiniIcon3;
+            default: return null;
+        }
+    }
+
     public void bindGroup(AppCategoryGroup group, ActivityContext activityContext) {
+        if (group == null || !showsCategory(group.getCategory())) setPreviewVisible(true);
         mGroup = group;
         updateAppearance();
         if (group == null) {
@@ -192,6 +220,7 @@ public class AppCategoryCardView extends LinearLayout {
     }
 
     void clearAppIcons() {
+        setPreviewVisible(true);
         mGroup = null;
         mExpandListener = null;
         for (BubbleTextView icon : new BubbleTextView[] {

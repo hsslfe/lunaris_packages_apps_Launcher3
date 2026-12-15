@@ -1,7 +1,5 @@
 package com.android.launcher3.applibrary.view;
 
-import static com.android.app.animation.Interpolators.EMPHASIZED;
-
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -89,7 +87,7 @@ public class AppLibraryContainerView extends FrameLayout
             };
     private final ActivityContext mActivityContext;
     private final Rect mInsets = new Rect();
-    private ValueAnimator mBlurAnimator;
+    private boolean mCategoryBlurEnabled;
     private float mCategoryBlurRadius;
     private boolean mShowLabels;
     private final int mTouchSlop;
@@ -216,18 +214,7 @@ public class AppLibraryContainerView extends FrameLayout
         }
 
         if (mExpandedSheet != null) {
-            mExpandedSheet.setOnExpandedSheetDismissListener(
-                    new AppCategoryExpandedSheet.OnExpandedSheetDismissListener() {
-                        @Override
-                        public void onDismissStarted(long duration) {
-                            applyCategoryBackgroundBlur(false, duration);
-                        }
-
-                        @Override
-                        public void onDismissFinished() {
-                            clearCategoryBackgroundBlur();
-                        }
-                    });
+            mExpandedSheet.setProgressListener(this::applyCategoryBackgroundBlur);
         }
         updateSurfaceAppearance();
     }
@@ -720,17 +707,10 @@ public class AppLibraryContainerView extends FrameLayout
     }
 
     @Override
-    public void onExpandCategory(AppCategoryGroup group, View sourceCardView) {
+    public void onExpandCategory(AppCategoryGroup group, AppCategoryCardView sourceCardView) {
         if (mExpandedSheet != null && group != null && !mExpandedSheet.isOpen()) {
-            Rect sourceBounds = new Rect();
-            if (sourceCardView != null) {
-                sourceCardView.getGlobalVisibleRect(sourceBounds);
-                int[] sheetPos = new int[2];
-                mExpandedSheet.getLocationOnScreen(sheetPos);
-                sourceBounds.offset(-sheetPos[0], -sheetPos[1]);
-            }
-            applyCategoryBackgroundBlur(true, 280);
-            mExpandedSheet.show(group, sourceBounds);
+            mCategoryBlurEnabled = isBlurEnabled();
+            mExpandedSheet.show(group, sourceCardView);
         }
     }
 
@@ -741,52 +721,17 @@ public class AppLibraryContainerView extends FrameLayout
     }
 
     private void clearCategoryBackgroundBlur() {
-        if (mBlurAnimator == null && mCategoryBlurRadius == 0f) return;
-        if (mBlurAnimator != null) {
-            mBlurAnimator.removeAllListeners();
-            mBlurAnimator.removeAllUpdateListeners();
-            mBlurAnimator.cancel();
-            mBlurAnimator = null;
-        }
-        mCategoryBlurRadius = 0f;
-        if (mAppLibraryContent != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            mAppLibraryContent.setRenderEffect(null);
-        }
+        applyCategoryBackgroundBlur(0f);
     }
 
-    private void applyCategoryBackgroundBlur(boolean enable, long duration) {
-        if (!isBlurEnabled() || mAppLibraryContent == null) {
-            clearCategoryBackgroundBlur();
-            return;
-        }
-        if (mBlurAnimator != null) {
-            mBlurAnimator.removeAllListeners();
-            mBlurAnimator.removeAllUpdateListeners();
-            mBlurAnimator.cancel();
-        }
-        mBlurAnimator = null;
-        float endRadius = enable ? CATEGORY_BLUR_RADIUS : 0f;
-        if (mCategoryBlurRadius == endRadius) return;
-        ValueAnimator animator = ValueAnimator.ofFloat(mCategoryBlurRadius, endRadius);
-        mBlurAnimator = animator;
-        animator.setDuration(duration);
-        animator.setInterpolator(EMPHASIZED);
-        animator.addUpdateListener(value -> {
-            // Reuse the installed native effect while the radius settles at either end.
-            float radius = Math.round((Float) value.getAnimatedValue() * 2f) * 0.5f;
-            if (radius == mCategoryBlurRadius) return;
-            mCategoryBlurRadius = radius;
-            mAppLibraryContent.setRenderEffect(mCategoryBlurRadius > 0f
-                    ? RenderEffect.createBlurEffect(mCategoryBlurRadius, mCategoryBlurRadius,
-                            Shader.TileMode.CLAMP) : null);
-        });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (mBlurAnimator == animation) mBlurAnimator = null;
-            }
-        });
-        animator.start();
+    private void applyCategoryBackgroundBlur(float progress) {
+        if (mAppLibraryContent == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        float radius = mCategoryBlurEnabled
+                ? Math.round(CATEGORY_BLUR_RADIUS * progress * 2f) * .5f : 0f;
+        if (radius == mCategoryBlurRadius) return;
+        mCategoryBlurRadius = radius;
+        mAppLibraryContent.setRenderEffect(radius > 0f
+                ? RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) : null);
     }
 
     public boolean handleBack() {

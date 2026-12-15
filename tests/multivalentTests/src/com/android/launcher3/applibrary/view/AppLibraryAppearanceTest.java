@@ -28,6 +28,7 @@ import androidx.test.runner.AndroidJUnit4;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.allapps.CategoryAnimation;
 import com.android.launcher3.applibrary.model.AppCategory;
 import com.android.launcher3.applibrary.model.AppCategoryGroup;
 import com.android.launcher3.icons.BitmapInfo;
@@ -246,6 +247,42 @@ public class AppLibraryAppearanceTest {
         for (android.graphics.drawable.Drawable drawable : icon.getCompoundDrawablesRelative()) {
             assertNull(drawable);
         }
+    }
+
+    @Test
+    public void categoryAnimation_reversesAndRestoresIconTransforms() {
+        View icon = new View(mContext);
+        CategoryAnimation.Icon motion =
+                new CategoryAnimation.Icon(icon, null, 3, 80f, -40f, .4f, true);
+        motion.apply(0f);
+        assertEquals(80f, icon.getTranslationX(), .001f);
+        assertEquals(-40f, icon.getTranslationY(), .001f);
+        assertEquals(.4f, icon.getScaleX() * CategoryAnimation.panelScale(0f), .001f);
+        assertEquals(1f, icon.getAlpha(), .001f);
+        motion.apply(.45f);
+        float intermediate = icon.getTranslationX();
+        motion.apply(.7f);
+        assertTrue(icon.getTranslationX() < intermediate);
+        motion.apply(.45f);
+        assertEquals(intermediate, icon.getTranslationX(), .001f);
+        motion.apply(1f);
+        assertEquals(0f, icon.getTranslationX(), .001f);
+        assertEquals(0f, icon.getTranslationY(), .001f);
+        assertEquals(1f, icon.getScaleX(), .001f);
+        assertEquals(1f, icon.getScaleY(), .001f);
+    }
+
+    @Test
+    public void categoryAnimation_extraIconsFadeIntoCluster() {
+        View icon = new View(mContext);
+        CategoryAnimation.Icon motion =
+                new CategoryAnimation.Icon(icon, null, 7, 10f, 20f, .4f, false);
+        motion.apply(0f);
+        assertEquals(0f, icon.getAlpha(), .001f);
+        motion.apply(1f);
+        assertEquals(1f, icon.getAlpha(), .001f);
+        motion.apply(0f);
+        assertEquals(0f, icon.getAlpha(), .001f);
     }
 
     @Test
