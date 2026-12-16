@@ -304,6 +304,8 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     private OverviewActionsView<?> mActionsView;
     private TISBindHelper mTISBindHelper;
     @Nullable
+    private final List<String> mSleepStyles = new ArrayList<>();
+    private String mLastSleepStyle;
     private ScreenOffSuctionAnimator mScreenOffAnimator;
     private @Nullable TaskbarInteractor mTaskbarInteractor;
     // Will be updated when dragging from taskbar.
@@ -1491,6 +1493,24 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 .playPlaceholderDismissAnim(this, splitDismissEvent);
     }
 
+    private String nextSleepStyle() {
+        if (!LauncherPrefs.SLEEP_GESTURE_ANIMATION_SHUFFLE.get(this)) {
+            mSleepStyles.clear();
+            return LauncherPrefs.SLEEP_GESTURE_ANIMATION_STYLE.get(this);
+        }
+        if (mSleepStyles.isEmpty()) {
+            Collections.addAll(mSleepStyles,
+                    getResources().getStringArray(R.array.sleep_gesture_animation_style_values));
+            Collections.shuffle(mSleepStyles);
+            // Keep the first gesture of a new cycle distinct from the previous one.
+            int last = mSleepStyles.size() - 1;
+            if (last > 0 && mSleepStyles.get(last).equals(mLastSleepStyle)) {
+                Collections.swap(mSleepStyles, 0, last);
+            }
+        }
+        return mSleepStyles.remove(mSleepStyles.size() - 1);
+    }
+
     @Override
     public void onSleepEvent(MotionEvent ev) {
         super.onSleepEvent(ev);
@@ -1510,9 +1530,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             if (mScreenOffAnimator == null) {
                 mScreenOffAnimator = new ScreenOffSuctionAnimator(this);
             }
-            final int style = ScreenOffSuctionAnimator.styleFromPref(
-                    LauncherPrefs.SLEEP_GESTURE_ANIMATION_STYLE.get(this));
+            final String selectedStyle = nextSleepStyle();
+            final int style = ScreenOffSuctionAnimator.styleFromPref(selectedStyle);
             if (mScreenOffAnimator.start(x, y, getTaskbarRootView(), style, sleepAction)) {
+                mLastSleepStyle = selectedStyle;
                 return;
             }
         }

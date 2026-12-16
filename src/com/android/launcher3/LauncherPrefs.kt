@@ -499,6 +499,9 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val SLEEP_GESTURE_HAPTIC = backedUpItem("pref_sleep_gesture_haptic", true)
         @JvmField val SLEEP_GESTURE_ANIMATION = backedUpItem("pref_sleep_gesture_animation", true)
         @JvmField
+        val SLEEP_GESTURE_ANIMATION_SHUFFLE =
+            backedUpItem("pref_sleep_gesture_animation_shuffle", false)
+        @JvmField
         val SLEEP_GESTURE_ANIMATION_STYLE =
             backedUpItem("pref_sleep_gesture_animation_style", "suction")
         @JvmField
