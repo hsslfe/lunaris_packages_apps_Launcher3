@@ -54,7 +54,8 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
     private final ActivityContext mActivityContext;
     private ProgressListener mProgressListener;
     private final Rect mInsets = new Rect();
-    private final List<CategoryAnimation.Icon> mIcons = new ArrayList<>();
+    private final List<ProgressListener> mIcons = new ArrayList<>();
+    private boolean mCrossfadePreview;
     private AppCategoryCardView mSource;
     private ValueAnimator mAnimator;
     private float mProgress;
@@ -257,6 +258,9 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
     private void prepareIcons() {
         mGridView.stopScroll();
         SpringEdgeEffectFactory.finishSpringAnimations(mGridView);
+        // A short, centered card can be entirely outside its source row.
+        // The sheet clips the card's render node even when the grid itself doesn't clip.
+        setClipChildren(false);
         mCardView.setClipChildren(false);
         mCardView.setClipToPadding(false);
         mGridView.setClipChildren(false);
@@ -276,11 +280,14 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
             originX = xy[0] + origin.getWidth() / 2f;
             originY = xy[1] + origin.getHeight() / 2f;
         }
+        // After scrolling, the source apps may have been recycled. Fade their real
+        // preview back in instead of snapping to it when the sheet disappears.
+        mCrossfadePreview = source != null && mGridView.findViewHolderForAdapterPosition(0) == null;
         Rect bounds = new Rect();
         for (int i = 0; i < mGridView.getChildCount(); i++) {
             BubbleTextView icon = (BubbleTextView) mGridView.getChildAt(i);
             int position = mGridView.getChildAdapterPosition(icon);
-            BubbleTextView preview = source == null ? null : source.previewAt(position);
+            BubbleTextView preview = source == null || mCrossfadePreview ? null : source.previewAt(position);
             icon.getIconBounds(bounds);
             icon.setPivotX(bounds.exactCenterX());
             icon.setPivotY(bounds.exactCenterY());
@@ -298,11 +305,28 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
                 targetY = xy[1] + bounds.exactCenterY();
                 ratio = bounds.width() / size;
             }
-            // Invert the panel scale so each icon lands exactly on its preview.
-            float dx = (targetX - cx) / CategoryAnimation.START_SCALE - (x - cx);
-            float dy = (targetY - cy) / CategoryAnimation.START_SCALE - (y - cy);
-            mIcons.add(new CategoryAnimation.Icon(icon, icon, i, dx, dy, ratio, preview != null));
+            mIcons.add(iconMotion(icon, i, x - cx, y - cy, targetX - cx, targetY - cy,
+                    ratio, preview != null));
         }
+    }
+
+    private static ProgressListener iconMotion(BubbleTextView icon, int index,
+            float x, float y, float startX, float startY, float ratio, boolean matched) {
+        float stagger = Math.min(.18f, index * .035f);
+        return progress -> {
+            // Interpolate in window space, undoing the parent scale on every frame.
+            // Ease the stagger to zero at both ends, including on a reversed opening.
+            float t = progress - stagger * progress * (1f - progress);
+            float panel = CategoryAnimation.panelScale(progress);
+            icon.setTranslationX(Utilities.mapRange(t, startX, x) / panel - x);
+            icon.setTranslationY(Utilities.mapRange(t, startY, y) / panel - y);
+            float scale = Utilities.mapRange(t, ratio, 1f) / panel;
+            icon.setScaleX(scale);
+            icon.setScaleY(scale);
+            float fade = Utilities.boundToRange((t - .35f) / .65f, 0f, 1f);
+            icon.setAlpha(matched ? 1f : fade);
+            BubbleTextView.TEXT_ALPHA_PROPERTY.set(icon, fade);
+        };
     }
 
     private void applyProgress(float progress) {
@@ -314,7 +338,10 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
         mHeader.setAlpha(CategoryAnimation.headerAlpha(progress));
         getBackground().setAlpha(Math.round(255 * progress));
         mCardView.setElevation(mCardElevation * progress);
-        for (int i = 0; i < mIcons.size(); i++) mIcons.get(i).apply(progress);
+        for (int i = 0; i < mIcons.size(); i++) mIcons.get(i).onProgress(progress);
+        if (mCrossfadePreview && hasSource()) {
+            mSource.setPreviewAlpha(Math.max(0f, 1f - progress / .35f));
+        }
         if (mProgressListener != null) mProgressListener.onProgress(progress);
     }
 
@@ -335,8 +362,10 @@ public class AppCategoryExpandedSheet extends FrameLayout implements Insettable 
     }
 
     private void resetIcons() {
-        for (CategoryAnimation.Icon icon : mIcons) icon.apply(1f);
+        for (ProgressListener icon : mIcons) icon.onProgress(1f);
         mIcons.clear();
+        mCrossfadePreview = false;
+        setClipChildren(true);
         mCardView.setClipChildren(true);
         mCardView.setClipToPadding(true);
         mGridView.setClipChildren(true);

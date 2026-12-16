@@ -119,7 +119,10 @@ public class AppCategoryCardView extends LinearLayout {
 
     void setPreviewVisible(boolean visible) {
         // Keep the card and title in place while the expanded grid draws the icons.
-        float alpha = visible ? 1f : 0f;
+        setPreviewAlpha(visible ? 1f : 0f);
+    }
+
+    void setPreviewAlpha(float alpha) {
         ((View) mSlot0.getParent()).setAlpha(alpha);
         ((View) mSlot2.getParent()).setAlpha(alpha);
     }
