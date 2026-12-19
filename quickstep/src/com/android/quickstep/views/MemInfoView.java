@@ -26,7 +26,6 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Rect;
-import android.os.Debug;
 import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.util.AttributeSet;
@@ -35,8 +34,6 @@ import android.util.Log;
 import android.view.Gravity;
 import android.widget.FrameLayout.LayoutParams;
 import android.widget.TextView;
-
-import com.android.internal.util.MemInfoReader;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.LauncherPrefs;
@@ -48,7 +45,6 @@ import com.android.launcher3.util.NavigationMode;
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
-import java.util.List;
 import java.util.Locale;
 
 public class MemInfoView extends TextView implements Insettable {
@@ -84,12 +80,7 @@ public class MemInfoView extends TextView implements Insettable {
     private MemoryWorker mWorker;
     private String mMemInfoText;
 
-    private ActivityManager.MemoryInfo memInfo;
-    private MemInfoReader mMemInfoReader;
-
-    private Context mContext;
-
-    String mTotalResult;
+    private final Context mContext;
 
     public MemInfoView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -97,9 +88,6 @@ public class MemInfoView extends TextView implements Insettable {
         mContext = context;
         mLabelColor = getCurrentTextColor();
         mActivityManager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-        memInfo = new ActivityManager.MemoryInfo();
-        mMemInfoReader = new MemInfoReader();
-        mTotalResult = formatTotalMemory();
 
         mMemInfoText = context.getResources().getString(R.string.meminfo_text);
         setListener(context);
@@ -184,8 +172,7 @@ public class MemInfoView extends TextView implements Insettable {
         setLayoutParams(lp);
     }
 
-    private String formatTotalMemory() {
-        mActivityManager.getMemoryInfo(memInfo);
+    private String formatTotalMemory(ActivityManager.MemoryInfo memInfo) {
         double totalMemoryGB = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0);
         int roundedMemoryGB = roundToNearestKnownRamSize(totalMemoryGB);
         return roundedMemoryGB + " GB";
@@ -201,9 +188,6 @@ public class MemInfoView extends TextView implements Insettable {
     }
 
     private long getZramSize() {
-        if (!LauncherPrefs.RECENTS_MEMINFO_ZRAM.get(getContext()))
-            return 0;
-
         long zramSize = 0;
 
         try (BufferedReader reader = new BufferedReader(new FileReader("/sys/block/zram0/disksize"))) {
@@ -241,51 +225,33 @@ public class MemInfoView extends TextView implements Insettable {
         });
     }
 
-    private long getTotalBackgroundMemory() {
-        long totalBackgroundMemory = 0;
-        List<ActivityManager.RunningAppProcessInfo> runningProcesses = mActivityManager.getRunningAppProcesses();
-        if (runningProcesses != null) {
-            int[] pids = new int[runningProcesses.size()];
-            for (int i = 0; i < runningProcesses.size(); i++) {
-                pids[i] = runningProcesses.get(i).pid;
-            }
-            Debug.MemoryInfo[] memoryInfos = mActivityManager.getProcessMemoryInfo(pids);
-            for (int i = 0; i < memoryInfos.length; i++) {
-                ActivityManager.RunningAppProcessInfo info = runningProcesses.get(i);
-                if (info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_BACKGROUND) {
-                    long memorySize = memoryInfos[i].getTotalPss() * 1024L;
-                    totalBackgroundMemory += memorySize;
-                }
-            }
-        }
-        return totalBackgroundMemory;
-    }
-
     private void stopMemoryMonitoring() {
         if (mWorker == null) return;
         MODEL_EXECUTOR.getHandler().removeCallbacks(mWorker);
         mWorker = null;
-        // Never reveal the last session's reading during the next swipe.
-        setText(null);
     }
 
     private final class MemoryWorker implements Runnable {
+        private final ActivityManager.MemoryInfo mInfo = new ActivityManager.MemoryInfo();
+        private long mZramSize;
+
         @Override
         public void run() {
-            mMemInfoReader.readMemInfo();
-            long freeMemory = mMemInfoReader.getFreeSize() +
-                              mMemInfoReader.getCachedSize() +
-                              getTotalBackgroundMemory();
-            long zramSize = getZramSize();
-
-            String availResult = Formatter.formatShortFileSize(mContext, freeMemory);
+            mActivityManager.getMemoryInfo(mInfo);
+            boolean showZram = LauncherPrefs.RECENTS_MEMINFO_ZRAM.get(mContext);
+            if (showZram && mZramSize == 0) {
+                mZramSize = getZramSize();
+            }
+            long zramSize = showZram ? mZramSize : 0;
+            String totalResult = formatTotalMemory(mInfo);
+            String availResult = Formatter.formatShortFileSize(mContext, mInfo.availMem);
             String text;
             if (zramSize > 0) {
                 String zramResult = Formatter.formatShortFileSize(mContext, zramSize);
                 text = String.format(Locale.getDefault(), mMemInfoText, availResult,
-                        mTotalResult + " + " + zramResult);
+                        totalResult + " + " + zramResult);
             } else {
-                text = String.format(Locale.getDefault(), mMemInfoText, availResult, mTotalResult);
+                text = String.format(Locale.getDefault(), mMemInfoText, availResult, totalResult);
             }
 
             MAIN_EXECUTOR.execute(() -> {
