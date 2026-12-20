@@ -42,14 +42,14 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.LauncherPrefs;
-import com.android.launcher3.SessionCommitReceiver;
-import com.android.launcher3.allapps.AppDrawerStyle;
 import com.android.launcher3.R;
+import com.android.launcher3.SessionCommitReceiver;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.allapps.AppDrawerStyle;
+import com.android.launcher3.notification.NotificationListener;
 import com.android.launcher3.search.universal.CalendarProvider;
 import com.android.launcher3.settings.preferences.CustomSeekBarPreference;
 import com.android.launcher3.smartspace.SmartspaceEvent;
-import com.android.launcher3.notification.NotificationListener;
 import com.android.launcher3.util.SettingsCache;
 import com.android.launcher3.util.VibratorWrapper;
 
@@ -179,6 +179,16 @@ public class SettingsHomescreen extends ComposeSettingsActivity
             addSmartspacePreferences();
 
             PreferenceScreen screen = getPreferenceScreen();
+            updateAppLibraryVisibility();
+            Preference librarySwitch =
+                    screen.findPreference(LauncherPrefs.APP_LIBRARY_ENABLED.getSharedPrefKey());
+            if (librarySwitch != null) {
+                librarySwitch.setOnPreferenceChangeListener(
+                        (preference, value) -> {
+                            setAppLibraryOptionsVisible(screen, (Boolean) value);
+                            return true;
+                        });
+            }
 
             mShowGoogleAppPref = screen.findPreference(KEY_MINUS_ONE);
             mShowGoogleBarPref = screen.findPreference(LauncherPrefs.DOCK_SEARCH.getSharedPrefKey());
@@ -246,6 +256,25 @@ public class SettingsHomescreen extends ComposeSettingsActivity
             }
         }
 
+        private void updateAppLibraryVisibility() {
+            setAppLibraryOptionsVisible(
+                    getPreferenceScreen(), LauncherPrefs.APP_LIBRARY_ENABLED.get(requireContext()));
+        }
+
+        static void setAppLibraryOptionsVisible(PreferenceScreen screen, boolean visible) {
+            String[] keys = {
+                LauncherPrefs.APP_LIBRARY_SHOW_LABELS.getSharedPrefKey(),
+                LauncherPrefs.APP_LIBRARY_SINGLE_PAGE.getSharedPrefKey(),
+                LauncherPrefs.APP_LIBRARY_HIDE_APP_DRAWER.getSharedPrefKey(),
+                LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM.getSharedPrefKey(),
+                LauncherPrefs.APP_LIBRARY_USE_MONET.getSharedPrefKey()
+            };
+            for (String key : keys) {
+                Preference option = screen.findPreference(key);
+                if (option != null) option.setVisible(visible);
+            }
+        }
+
         private void updateIsGoogleAppEnabled() {
             if (mShowGoogleAppPref != null) {
                 mShowGoogleAppPref.setEnabled(Utilities.isGSAEnabled(getContext()));
@@ -258,6 +287,7 @@ public class SettingsHomescreen extends ComposeSettingsActivity
         @Override
         public void onResume() {
             super.onResume();
+            updateAppLibraryVisibility();
 
             updateIsGoogleAppEnabled();
             updateAutoAddIconsPreferenceState();
@@ -485,6 +515,8 @@ public class SettingsHomescreen extends ComposeSettingsActivity
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+            if (LauncherPrefs.APP_LIBRARY_ENABLED.getSharedPrefKey().equals(key))
+                updateAppLibraryVisibility();
             if (key == null || key.startsWith("pref_smartspace")
                     || LauncherPrefs.SHOW_QUICKSPACE.getSharedPrefKey().equals(key)) {
                 updateQuickspaceClockColorPrefs();
