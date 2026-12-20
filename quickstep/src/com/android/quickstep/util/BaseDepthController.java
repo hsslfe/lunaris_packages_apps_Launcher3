@@ -159,6 +159,8 @@ public class BaseDepthController {
     protected boolean mWaitingOnSurfaceValidity;
 
     private boolean mWorkspaceBlurActive = false;
+    private int mWorkspaceEffectRadius;
+    private RenderEffect mWorkspaceEffect;
 
     private SurfaceControl mBlurSurface = null;
     /**
@@ -577,7 +579,9 @@ public class BaseDepthController {
         int newBlur = mCrossWindowBlursEnabled && !hasOpaqueBg && !mPauseBlurs ? (int) (blurAmount
                 * mMaxBlurRadius) : 0;
         int delta = Math.abs(newBlur - previousBlur);
-        if (skipSimilarBlur && delta < Utilities.dpToPx(1) && newBlur != 0 && previousBlur != 0
+        boolean wantsEarlyWakeUp = newBlur > 0 && blurAmount > 0 && blurAmount < 1;
+        if (skipSimilarBlur && surfaceTransaction == null && wantsEarlyWakeUp == mInEarlyWakeUp
+                && delta < Utilities.dpToPx(1) && newBlur != 0 && previousBlur != 0
                 && blurAmount != 1f) {
             if (DEBUG) {
                 Log.d(TAG, "Skipping small blur delta. newBlur: " + newBlur + " previousBlur: "
@@ -604,7 +608,6 @@ public class BaseDepthController {
                 .setOpaque(isSurfaceOpaque);
         // Set early wake-up flags when we know we're executing an expensive operation, this way
         // SurfaceFlinger will adjust its internal offsets to avoid jank.
-        boolean wantsEarlyWakeUp = blurAmount > 0 && blurAmount < 1;
         if (wantsEarlyWakeUp && !mInEarlyWakeUp) {
             setEarlyWakeup(surfaceTransaction.getTransaction(), true);
         } else if (!wantsEarlyWakeUp && mInEarlyWakeUp) {
@@ -684,10 +687,14 @@ public class BaseDepthController {
                 ? stateManager.getTargetState() : stateManager.getState();
         boolean shouldBlurWorkspace = shouldBlurWorkspaceNow();
 
-        RenderEffect blurEffect = shouldBlurWorkspace && mCurrentBlur > 0
-                ? RenderEffect.createBlurEffect(mCurrentBlur, mCurrentBlur, Shader.TileMode.DECAL)
-                // If blur is not desired, clear the blur effect from the depth targets.
-                : null;
+        int radius = shouldBlurWorkspace ? mCurrentBlur : 0;
+        if (radius != mWorkspaceEffectRadius) {
+            mWorkspaceEffect = radius > 0
+                    ? RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL) : null;
+            mWorkspaceEffectRadius = radius;
+        }
+        // Targets may have changed even if the effect is unchanged.
+        RenderEffect blurEffect = mWorkspaceEffect;
         if (DEBUG) {
             Log.d(TAG, "shouldBlurWorkspace: " + shouldBlurWorkspace
                     + " targetState: " + targetState
