@@ -107,6 +107,34 @@ public class UninstallDissolveView extends View {
         }
     }
 
+    public static void playForRemovedDrawerApps(Launcher launcher, Predicate<ItemInfo> matcher) {
+        if (!ValueAnimator.areAnimatorsEnabled() || !launcher.isStarted()
+                || !launcher.isInState(LauncherState.ALL_APPS)) return;
+        ViewGroup drawer = launcher.getAppsView().getActiveRecyclerView();
+        if (drawer == null) return;
+        List<BubbleTextView> icons = new ArrayList<>();
+        collectDrawerIcons(drawer, matcher, icons);
+        for (BubbleTextView icon : icons) {
+            UninstallDissolveView view = create(launcher, LauncherState.ALL_APPS, icon);
+            if (view != null) view.start();
+        }
+    }
+
+    private static void collectDrawerIcons(ViewGroup parent, Predicate<ItemInfo> matcher,
+            List<BubbleTextView> icons) {
+        if (!parent.isShown() || parent.getAlpha() <= 0f) return;
+        for (int i = 0; i < parent.getChildCount() && icons.size() < MAX_VIEWS; i++) {
+            View child = parent.getChildAt(i);
+            if (child instanceof BubbleTextView icon && icon.getTag() instanceof ItemInfo info
+                    && matcher.test(info) && icon.getAlpha() > 0f && icon.isShown()
+                    && icon.getLocalVisibleRect(new Rect())) {
+                icons.add(icon);
+            } else if (child instanceof ViewGroup group) {
+                collectDrawerIcons(group, matcher, icons);
+            }
+        }
+    }
+
     private static boolean isDrawn(View view, View root) {
         View current = view;
         while (current != null && current != root) {

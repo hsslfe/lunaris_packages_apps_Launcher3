@@ -2767,6 +2767,11 @@ public class Launcher extends StatefulActivity<LauncherState>
      * See {@code LauncherBindingDelegate}
      */
     @Override
+    public void onPackagesRemovedFromDrawer(Predicate<ItemInfo> matcher) {
+        UninstallDissolveView.playForRemovedDrawerApps(this, matcher);
+    }
+
+    @Override
     public void bindWorkspaceComponentsRemoved(Predicate<ItemInfo> matcher) {
         UninstallDissolveView.playForRemovedItems(this, matcher);
         mWorkspace.getBatchEditor().onItemsRemoved(matcher);
