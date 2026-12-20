@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.preference.ListPreference
 import androidx.preference.TwoStatePreference
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
 import com.android.launcher3.settings.CaddyCardSelectorPreference
 import com.android.launcher3.settings.preferences.ColorPreference
@@ -355,11 +356,24 @@ private fun SliderPreference(pref: CustomSeekBarPreference, revision: Int, onCha
             ?.toString()
             ?.takeIf { it.isNotEmpty() }
             ?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        it,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    when (pref.key) {
+                        LauncherPrefs.HOTSEAT_SEARCH_SPACING.sharedPrefKey ->
+                            SpacingPreview(searchGap = true, percent = value)
+                        LauncherPrefs.HOTSEAT_TOP_SPACING.sharedPrefKey ->
+                            SpacingPreview(searchGap = false, percent = value)
+                        else -> Unit
+                    }
+                }
             }
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -433,6 +447,31 @@ private fun SliderPreference(pref: CustomSeekBarPreference, revision: Int, onCha
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
         )
+    }
+}
+
+/** Show the gap while dragging. Rebuild the device profile only when the gesture ends. */
+@Composable
+private fun SpacingPreview(searchGap: Boolean, percent: Float) {
+    val dock = MaterialTheme.colorScheme.primary
+    val other = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(72.dp, 48.dp)) {
+        val radius = 4.dp.toPx()
+        val lower = size.height - 8.dp.toPx()
+        val upper = lower - (14f + 12f * percent / 100f).dp.toPx()
+        repeat(4) { index ->
+            val x = (index + .5f) * size.width / 4f
+            drawCircle(if (searchGap) dock else other, radius, Offset(x, upper))
+            if (!searchGap) drawCircle(dock, radius, Offset(x, lower))
+        }
+        if (searchGap) {
+            drawRoundRect(
+                other,
+                topLeft = Offset(0f, lower - radius),
+                size = Size(size.width, 2 * radius),
+                cornerRadius = CornerRadius(radius),
+            )
+        }
     }
 }
 

@@ -431,6 +431,16 @@ public class DeviceProfile {
             }
         }
 
+        // Scale only the gap above the bottom search bar, after navigation insets are resolved.
+        // Keep room for the dock's rounded background even at minimum spacing.
+        if (isQsbVisible && !isQsbInline && !isVerticalBarLayout()) {
+            int percent = Utilities.boundToRange(LauncherPrefs.HOTSEAT_SEARCH_SPACING.get(context),
+                    0, 150);
+            int minimum = Math.min(hotseatQsbSpace,
+                    pxFromDp(HotseatProfile.BACKGROUND_ICON_PADDING_DP, mMetrics));
+            hotseatQsbSpace = minimum + Math.round((hotseatQsbSpace - minimum) * percent / 100f);
+        }
+
         if (mIsResponsiveGrid) {
             updateHotseatSizes(mResponsiveWorkspaceCellSpec.getIconSize());
         } else {

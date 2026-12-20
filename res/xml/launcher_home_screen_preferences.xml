@@ -88,166 +88,6 @@
             android:dependency="pref_sleep_gesture_animation"
             launcher:iconSpaceReserved="false" />
 
-        <SwitchPreferenceCompat
-            android:key="pref_hotseat_qsb_height"
-            android:title="@string/hotseat_qsb_height_title"
-            android:summary="@string/hotseat_qsb_height_summary"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-        <PreferenceScreen
-            android:key="hotseat_customization"
-            android:title="@string/hotseat_customization_title"
-            android:summary="@string/hotseat_customization_summary"
-            launcher:iconSpaceReserved="false">
-
-            <SwitchPreferenceCompat
-                android:key="pref_show_hotseat_bg"
-                android:title="@string/hotseat_bg_title"
-                android:defaultValue="false"
-                launcher:iconSpaceReserved="false" />
-
-            <ListPreference
-                android:key="pref_hotseat_shape"
-                android:title="@string/hotseat_shape_title"
-                android:summary="%s"
-                android:entries="@array/hotseat_shape_entries"
-                android:entryValues="@array/hotseat_shape_values"
-                android:defaultValue="capsule"
-                android:dependency="pref_show_hotseat_bg"
-                launcher:iconSpaceReserved="false" />
-
-            <SwitchPreferenceCompat
-                android:key="pref_hotseat_blur"
-                android:title="@string/hotseat_blur_title"
-                android:summary="@string/hotseat_blur_summary"
-                android:defaultValue="true"
-                android:dependency="pref_show_hotseat_bg"
-                launcher:iconSpaceReserved="false" />
-
-            <PreferenceCategory
-                android:key="hotseat_background_group"
-                android:title="@string/hotseat_background_section">
-
-                <ListPreference
-                    android:key="pref_hotseat_color_mode"
-                    android:title="@string/hotseat_background_color"
-                    android:summary="%s"
-                    android:entries="@array/hotseat_color_mode_entries"
-                    android:entryValues="@array/hotseat_color_mode_values"
-                    android:defaultValue="default"
-                    launcher:iconSpaceReserved="false" />
-
-                <com.android.launcher3.settings.preferences.ColorPreference
-                    android:key="pref_hotseat_custom_color"
-                    android:title="@string/hotseat_custom_fill"
-                    android:defaultValue="-7121816"
-                    launcher:iconSpaceReserved="false" />
-
-                <com.android.launcher3.settings.preferences.HotseatSliderPreference
-                    android:key="pref_hotseat_opacity"
-                    android:title="@string/hotseat_transparency"
-                    android:min="0"
-                    android:max="100"
-                    android:defaultValue="60"
-                    launcher:iconSpaceReserved="false" />
-
-                <SwitchPreferenceCompat
-                    android:key="pref_hotseat_glass"
-                    android:title="@string/hotseat_glass"
-                    android:defaultValue="false"
-                    launcher:iconSpaceReserved="false" />
-
-                <SwitchPreferenceCompat
-                    android:key="pref_hotseat_contrast"
-                    android:title="@string/hotseat_contrast"
-                    android:defaultValue="false"
-                    launcher:iconSpaceReserved="false" />
-            </PreferenceCategory>
-
-            <PreferenceCategory
-                android:key="hotseat_outline_group"
-                android:title="@string/hotseat_outline_section">
-
-                <SwitchPreferenceCompat
-                    android:key="pref_hotseat_outline"
-                    android:title="@string/hotseat_show_outline"
-                    android:defaultValue="true"
-                    launcher:iconSpaceReserved="false" />
-
-                <ListPreference
-                    android:key="pref_hotseat_outline_mode"
-                    android:title="@string/hotseat_outline_color"
-                    android:summary="%s"
-                    android:entries="@array/hotseat_outline_mode_entries"
-                    android:entryValues="@array/hotseat_outline_mode_values"
-                    android:defaultValue="default"
-                    launcher:iconSpaceReserved="false" />
-
-                <com.android.launcher3.settings.preferences.ColorPreference
-                    android:key="pref_hotseat_outline_color"
-                    android:title="@string/hotseat_custom_outline"
-                    android:defaultValue="-21052"
-                    launcher:iconSpaceReserved="false" />
-
-                <com.android.launcher3.settings.preferences.HotseatSliderPreference
-                    android:key="pref_hotseat_outline_transparency"
-                    android:title="@string/hotseat_outline_transparency"
-                    android:min="0"
-                    android:max="100"
-                    android:defaultValue="86"
-                    launcher:iconSpaceReserved="false" />
-
-                <com.android.launcher3.settings.preferences.HotseatSliderPreference
-                    android:key="pref_hotseat_outline_width"
-                    android:title="@string/hotseat_outline_width"
-                    android:min="5"
-                    android:max="30"
-                    android:defaultValue="10"
-                    launcher:iconSpaceReserved="false" />
-
-                <ListPreference
-                    android:key="pref_hotseat_outline_style"
-                    android:title="@string/hotseat_outline_style"
-                    android:summary="%s"
-                    android:entries="@array/hotseat_outline_style_entries"
-                    android:entryValues="@array/hotseat_outline_style_values"
-                    android:defaultValue="solid"
-                    launcher:iconSpaceReserved="false" />
-            </PreferenceCategory>
-
-            <PreferenceCategory
-                android:key="hotseat_layout_group"
-                android:title="@string/hotseat_layout_section">
-
-                <SwitchPreferenceCompat
-                    android:key="pref_hotseat_bottom_space_default"
-                    android:title="@string/hotseat_bottom_space_default_title"
-                    android:summary="@string/hotseat_bottom_space_default_summary"
-                    android:defaultValue="true"
-                    android:persistent="true"
-                    launcher:iconSpaceReserved="false" />
-
-                <SwitchPreferenceCompat
-                    android:key="pref_dock_custom_icon_count"
-                    android:title="@string/dock_custom_icon_count_title"
-                    android:summaryOn="@string/dock_custom_icon_count_summary_on"
-                    android:summaryOff="@string/dock_custom_icon_count_summary_off"
-                    android:defaultValue="false"
-                    android:persistent="true"
-                    launcher:iconSpaceReserved="false" />
-
-                <com.android.launcher3.settings.preferences.HotseatSliderPreference
-                    android:key="pref_dock_icon_count"
-                    android:title="@string/dock_icon_count_title"
-                    android:persistent="true"
-                    android:max="7"
-                    android:min="2"
-                    android:dependency="pref_dock_custom_icon_count" />
-            </PreferenceCategory>
-        </PreferenceScreen>
-
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -583,6 +423,180 @@
             android:title="@string/dock_search_title"
             android:summary="@string/dock_search_summary"
             android:defaultValue="true"
+            launcher:iconSpaceReserved="false" />
+
+        <PreferenceScreen
+            android:key="hotseat_customization"
+            android:title="@string/hotseat_customization_title"
+            android:summary="@string/hotseat_customization_summary"
+            launcher:iconSpaceReserved="false">
+
+            <SwitchPreferenceCompat
+                android:key="pref_show_hotseat_bg"
+                android:title="@string/hotseat_bg_title"
+                android:defaultValue="false"
+                launcher:iconSpaceReserved="false" />
+
+            <ListPreference
+                android:key="pref_hotseat_shape"
+                android:title="@string/hotseat_shape_title"
+                android:summary="%s"
+                android:entries="@array/hotseat_shape_entries"
+                android:entryValues="@array/hotseat_shape_values"
+                android:defaultValue="capsule"
+                android:dependency="pref_show_hotseat_bg"
+                launcher:iconSpaceReserved="false" />
+
+            <SwitchPreferenceCompat
+                android:key="pref_hotseat_blur"
+                android:title="@string/hotseat_blur_title"
+                android:summary="@string/hotseat_blur_summary"
+                android:defaultValue="true"
+                android:dependency="pref_show_hotseat_bg"
+                launcher:iconSpaceReserved="false" />
+
+            <PreferenceCategory
+                android:key="hotseat_background_group"
+                android:title="@string/hotseat_background_section">
+
+                <ListPreference
+                    android:key="pref_hotseat_color_mode"
+                    android:title="@string/hotseat_background_color"
+                    android:summary="%s"
+                    android:entries="@array/hotseat_color_mode_entries"
+                    android:entryValues="@array/hotseat_color_mode_values"
+                    android:defaultValue="default"
+                    launcher:iconSpaceReserved="false" />
+
+                <com.android.launcher3.settings.preferences.ColorPreference
+                    android:key="pref_hotseat_custom_color"
+                    android:title="@string/hotseat_custom_fill"
+                    android:defaultValue="-7121816"
+                    launcher:iconSpaceReserved="false" />
+
+                <com.android.launcher3.settings.preferences.HotseatSliderPreference
+                    android:key="pref_hotseat_opacity"
+                    android:title="@string/hotseat_transparency"
+                    android:min="0"
+                    android:max="100"
+                    android:defaultValue="60"
+                    launcher:iconSpaceReserved="false" />
+
+                <SwitchPreferenceCompat
+                    android:key="pref_hotseat_glass"
+                    android:title="@string/hotseat_glass"
+                    android:defaultValue="false"
+                    launcher:iconSpaceReserved="false" />
+
+                <SwitchPreferenceCompat
+                    android:key="pref_hotseat_contrast"
+                    android:title="@string/hotseat_contrast"
+                    android:defaultValue="false"
+                    launcher:iconSpaceReserved="false" />
+            </PreferenceCategory>
+
+            <PreferenceCategory
+                android:key="hotseat_outline_group"
+                android:title="@string/hotseat_outline_section">
+
+                <SwitchPreferenceCompat
+                    android:key="pref_hotseat_outline"
+                    android:title="@string/hotseat_show_outline"
+                    android:defaultValue="true"
+                    launcher:iconSpaceReserved="false" />
+
+                <ListPreference
+                    android:key="pref_hotseat_outline_mode"
+                    android:title="@string/hotseat_outline_color"
+                    android:summary="%s"
+                    android:entries="@array/hotseat_outline_mode_entries"
+                    android:entryValues="@array/hotseat_outline_mode_values"
+                    android:defaultValue="default"
+                    launcher:iconSpaceReserved="false" />
+
+                <com.android.launcher3.settings.preferences.ColorPreference
+                    android:key="pref_hotseat_outline_color"
+                    android:title="@string/hotseat_custom_outline"
+                    android:defaultValue="-21052"
+                    launcher:iconSpaceReserved="false" />
+
+                <com.android.launcher3.settings.preferences.HotseatSliderPreference
+                    android:key="pref_hotseat_outline_transparency"
+                    android:title="@string/hotseat_outline_transparency"
+                    android:min="0"
+                    android:max="100"
+                    android:defaultValue="86"
+                    launcher:iconSpaceReserved="false" />
+
+                <com.android.launcher3.settings.preferences.HotseatSliderPreference
+                    android:key="pref_hotseat_outline_width"
+                    android:title="@string/hotseat_outline_width"
+                    android:min="5"
+                    android:max="30"
+                    android:defaultValue="10"
+                    launcher:iconSpaceReserved="false" />
+
+                <ListPreference
+                    android:key="pref_hotseat_outline_style"
+                    android:title="@string/hotseat_outline_style"
+                    android:summary="%s"
+                    android:entries="@array/hotseat_outline_style_entries"
+                    android:entryValues="@array/hotseat_outline_style_values"
+                    android:defaultValue="solid"
+                    launcher:iconSpaceReserved="false" />
+            </PreferenceCategory>
+
+            <PreferenceCategory
+                android:key="hotseat_layout_group"
+                android:title="@string/hotseat_layout_section">
+
+                <SwitchPreferenceCompat
+                    android:key="pref_hotseat_bottom_space_default"
+                    android:title="@string/hotseat_bottom_space_default_title"
+                    android:summary="@string/hotseat_bottom_space_default_summary"
+                    android:defaultValue="true"
+                    android:persistent="true"
+                    launcher:iconSpaceReserved="false" />
+
+                <SwitchPreferenceCompat
+                    android:key="pref_dock_custom_icon_count"
+                    android:title="@string/dock_custom_icon_count_title"
+                    android:summaryOn="@string/dock_custom_icon_count_summary_on"
+                    android:summaryOff="@string/dock_custom_icon_count_summary_off"
+                    android:defaultValue="false"
+                    android:persistent="true"
+                    launcher:iconSpaceReserved="false" />
+
+                <com.android.launcher3.settings.preferences.HotseatSliderPreference
+                    android:key="pref_dock_icon_count"
+                    android:title="@string/dock_icon_count_title"
+                    android:persistent="true"
+                    android:max="7"
+                    android:min="2"
+                    android:dependency="pref_dock_custom_icon_count" />
+            </PreferenceCategory>
+        </PreferenceScreen>
+
+        <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+            android:key="pref_hotseat_search_spacing"
+            android:title="@string/hotseat_search_spacing_title"
+            android:summary="@string/hotseat_search_spacing_summary"
+            android:min="0"
+            android:max="150"
+            android:defaultValue="100"
+            settings:interval="5"
+            settings:units="%"
+            launcher:iconSpaceReserved="false" />
+
+        <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+            android:key="pref_hotseat_top_spacing"
+            android:title="@string/hotseat_top_spacing_title"
+            android:summary="@string/hotseat_top_spacing_summary"
+            android:min="0"
+            android:max="150"
+            android:defaultValue="100"
+            settings:interval="5"
+            settings:units="%"
             launcher:iconSpaceReserved="false" />
 
         <com.android.launcher3.settings.SearchProviderPreference

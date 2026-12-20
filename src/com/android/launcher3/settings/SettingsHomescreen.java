@@ -120,7 +120,6 @@ public class SettingsHomescreen extends ComposeSettingsActivity
                 LauncherPrefs.DOCK_UNIVERSAL_SEARCH.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.HOTSEAT_QSB_OPACITY.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.HOTSEAT_QSB_STROKE_WIDTH.getSharedPrefKey().equals(key) ||
-                LauncherPrefs.HOTSEAT_QSB_HEIGHT.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.SHOW_STATUS_BAR.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.SHORT_PARALLAX.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.SINGLE_PAGE_CENTER.getSharedPrefKey().equals(key) ||
@@ -384,6 +383,8 @@ public class SettingsHomescreen extends ComposeSettingsActivity
                     .get(LauncherPrefs.DOCK_SEARCH);
             boolean customWidget = com.android.launcher3.qsb.DockSearchWidgetHelper
                     .isCustomWidgetEnabled(getContext());
+            showHotseatOption(LauncherPrefs.HOTSEAT_SEARCH_SPACING.getSharedPrefKey(),
+                    Utilities.showQSB(requireContext()));
             setQsbPrefEnabled(LauncherPrefs.QSB_STYLE_GOOGLE.getSharedPrefKey(),
                     !isCompact && !customWidget);
             setQsbPrefEnabled(LauncherPrefs.SEARCH_BAR_BLUR.getSharedPrefKey(),

@@ -344,14 +344,18 @@ public class InvariantDeviceProfile {
                     ROW_HEIGHT.getSharedPrefKey().equals(key) ||
                     IconDatabase.KEY_ICON_PACK.equals(key) ||
                     ThemeManager.PREF_RESHAPE_PACK_ICONS.getSharedPrefKey().equals(key) ||
+                    LauncherPrefs.HOTSEAT_SEARCH_SPACING.getSharedPrefKey().equals(key) ||
+                    LauncherPrefs.HOTSEAT_TOP_SPACING.getSharedPrefKey().equals(key) ||
                     LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             }
         };
         prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
+                LauncherPrefs.HOTSEAT_SEARCH_SPACING, LauncherPrefs.HOTSEAT_TOP_SPACING,
                 LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT, ThemeManager.PREF_RESHAPE_PACK_ICONS);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
+                LauncherPrefs.HOTSEAT_SEARCH_SPACING, LauncherPrefs.HOTSEAT_TOP_SPACING,
                 LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT, ThemeManager.PREF_RESHAPE_PACK_ICONS));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,

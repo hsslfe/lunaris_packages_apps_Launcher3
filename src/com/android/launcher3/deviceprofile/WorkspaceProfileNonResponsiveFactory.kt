@@ -79,6 +79,9 @@ object WorkspaceProfileNonResponsiveFactory {
                 hotseatQsbSpace = hotseatQsbSpace,
                 isQsbInline = isFixedLandscape,
                 context = context,
+                workspaceGapPx =
+                    workspaceBottomPadding + workspacePageIndicatorHeight -
+                        workspacePageIndicatorOverlapWorkspace,
             )
         if (isVerticalLayout) {
             return Rect(

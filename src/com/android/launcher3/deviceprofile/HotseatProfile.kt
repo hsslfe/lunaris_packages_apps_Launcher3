@@ -49,6 +49,9 @@ data class HotseatProfile(
 ) {
 
     companion object Factory {
+        // Both the dock view and the adjustable gaps need the same clearance around icons.
+        const val BACKGROUND_ICON_PADDING_DP = 10f
+
         fun createHotseatProfile(
             deviceProperties: DeviceProperties,
             res: Resources,
