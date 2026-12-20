@@ -15,7 +15,7 @@
         android:layout_gravity="bottom|center_horizontal"
         android:orientation="horizontal">
 
-        <Button
+        <com.android.quickstep.views.OverviewActionTextButton
             android:id="@+id/action_screenshot"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -24,7 +24,7 @@
             android:text="@string/recents_screenshot_title"
             android:visibility="gone" />
 
-        <Button
+        <com.android.quickstep.views.OverviewActionTextButton
             android:id="@+id/action_split"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -32,7 +32,7 @@
             android:text="@string/action_split"
             android:visibility="gone" />
 
-        <Button
+        <com.android.quickstep.views.OverviewActionTextButton
             android:id="@+id/action_lens"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -41,7 +41,7 @@
             android:text="@string/recents_lens_title"
             android:visibility="gone" />
 
-        <Button
+        <com.android.quickstep.views.OverviewActionTextButton
             android:id="@+id/action_clear_all"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -52,7 +52,7 @@
 
     </LinearLayout>
 
-    <Button
+    <com.android.quickstep.views.OverviewActionTextButton
         android:id="@+id/action_save_app_pair"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

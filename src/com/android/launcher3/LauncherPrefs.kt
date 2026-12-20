@@ -36,6 +36,7 @@ import com.android.launcher3.settings.SettingsMisc
 import com.android.launcher3.states.RotationHelper
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DisplayController
+import com.android.launcher3.util.Themes
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -79,6 +80,43 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
             migrateDrawerThemedIconsPreference(
                 migrateSearchBarBlurPreference(getSharedPrefs(GRID_NAME))
             )
+
+    // Snapshot the old shared style before the settings screen can persist slider defaults.
+    fun migrateRecentsButtonOutline() {
+        migrateRecentsButtonOutline(getSharedPrefs(RECENTS_ACTION_OUTLINE))
+    }
+
+    private fun migrateRecentsButtonOutline(prefs: SharedPreferences) {
+        val migrated = "pref_recents_button_outline_migrated"
+        if (prefs.getBoolean(migrated, false)) return
+
+        val editor = prefs.edit()
+        fun copyIfPresent(source: Item, target: Item) {
+            if (prefs.contains(source.sharedPrefKey) && !prefs.contains(target.sharedPrefKey)) {
+                editor.putInt(target.sharedPrefKey, prefs.getInt(source.sharedPrefKey, 0))
+            }
+        }
+        copyIfPresent(RECENTS_TASK_OUTLINE_WIDTH, RECENTS_ACTION_OUTLINE_WIDTH)
+        copyIfPresent(RECENTS_TASK_OUTLINE_COLOR, RECENTS_ACTION_OUTLINE_COLOR)
+        editor.putBoolean(migrated, true).apply()
+    }
+
+    fun migrateRecentsCardWidth() {
+        migrateRecentsCardWidth(getSharedPrefs(RECENTS_TASK_OUTLINE_WIDTH))
+    }
+
+    private fun migrateRecentsCardWidth(prefs: SharedPreferences) {
+        val fadedWidth = "pref_recents_task_edge_outline_width"
+        if (!prefs.contains(fadedWidth)) return
+
+        val editor = prefs.edit()
+        if (prefs.getBoolean(RECENTS_TASK_EDGE_OUTLINE.sharedPrefKey, false)) {
+            // Preserve the original button style before replacing the card width.
+            migrateRecentsButtonOutline(prefs)
+            editor.putInt(RECENTS_TASK_OUTLINE_WIDTH.sharedPrefKey, prefs.getInt(fadedWidth, 2))
+        }
+        editor.remove(fadedWidth).apply()
+    }
 
     private fun migrateSearchBarBlurPreference(prefs: SharedPreferences): SharedPreferences {
         val legacyKey = "pref_compact_search_bar_blur"
@@ -126,6 +164,10 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val sp = getSharedPrefs(item)
         if (item == SEARCH_BAR_BLUR) {
             migrateSearchBarBlurPreference(sp)
+        } else if (item === RECENTS_TASK_OUTLINE_WIDTH) {
+            migrateRecentsCardWidth(sp)
+        } else if (item === RECENTS_ACTION_OUTLINE_WIDTH || item === RECENTS_ACTION_OUTLINE_COLOR) {
+            migrateRecentsButtonOutline(sp)
         } else if (item == DRAWER_THEMED_ICONS) {
             migrateDrawerThemedIconsPreference(sp)
         }
@@ -405,6 +447,19 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val RECENTS_MEMINFO = backedUpItem("pref_recents_meminfo", false)
         @JvmField val RECENTS_MEMINFO_ZRAM = backedUpItem("pref_recents_meminfo_zram", false)
         @JvmField val RECENTS_STYLE = backedUpItem("pref_recents_style", "default")
+        @JvmField val RECENTS_TASK_OUTLINE = backedUpItem("pref_recents_task_outline", false)
+        @JvmField val RECENTS_ACTION_OUTLINE = backedUpItem("pref_recents_action_outline", false)
+        @JvmField val RECENTS_ACTION_OUTLINE_WIDTH =
+            backedUpItem("pref_recents_action_outline_width", 2)
+        @JvmField val RECENTS_ACTION_OUTLINE_COLOR =
+            backedUpItem("pref_recents_action_outline_color", Int::class.java) {
+                Themes.getColorAccent(it)
+            }
+        @JvmField val RECENTS_TASK_EDGE_OUTLINE =
+            backedUpItem("pref_recents_task_edge_outline", false)
+        @JvmField val RECENTS_TASK_OUTLINE_WIDTH = backedUpItem("pref_recents_task_outline_width", 2)
+        @JvmField val RECENTS_TASK_OUTLINE_COLOR =
+            backedUpItem("pref_recents_task_outline_color", Int::class.java) { Themes.getColorAccent(it) }
         @JvmField val RECENTS_OPACITY = backedUpItem("pref_recents_opacity", 40)
         @JvmField
         val RECENTS_TASK_CORNER_RADIUS = backedUpItem("pref_recents_task_corner_radius", 26)
@@ -485,10 +540,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val SINGLE_PAGE_CENTER = backedUpItem("pref_single_page_center", false)
         @JvmField val SLEEP_GESTURE = backedUpItem("pref_sleep_gesture", true)
         @JvmField val SLEEP_GESTURE_HAPTIC = backedUpItem("pref_sleep_gesture_haptic", true)
-        @JvmField val SLEEP_GESTURE_ANIMATION = backedUpItem("pref_sleep_gesture_animation", true)
-        @JvmField
-        val SLEEP_GESTURE_ANIMATION_STYLE =
-            backedUpItem("pref_sleep_gesture_animation_style", "suction")
         @JvmField
         val PROMISE_ICON_IDS = nonRestorableItem(InstallSessionHelper.PROMISE_ICON_IDS, "")
         @JvmField val WALLPAPER_CAROUSEL = backedUpItem("pref_wallpaper_carousel", true)

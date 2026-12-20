@@ -16,12 +16,14 @@
 package com.android.quickstep.views
 
 import android.content.Context
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.util.FloatProperty
 import android.widget.Button
 import com.android.launcher3.Flags.enableFocusOutline
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
 import com.android.launcher3.util.KFloatProperty
 import com.android.launcher3.util.MultiPropertyDelegate
@@ -39,6 +41,30 @@ constructor(
     defStyleAttr: Int = 0,
     defStyleRes: Int = 0,
 ) : Button(context, attrs, defStyleAttr, defStyleRes) {
+
+    private var actionOutline: OverviewActionsView.ActionOutline? = null
+    private val outlineListener = OnSharedPreferenceChangeListener { _, key ->
+        if (OverviewActionsView.ActionOutline.usesPreference(key)) updateActionOutline()
+    }
+
+    private fun updateActionOutline() {
+        actionOutline = OverviewActionsView.ActionOutline.update(
+            this, actionOutline, R.dimen.recents_clear_all_outline_radius
+        )
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        LauncherPrefs.getPrefs(context).registerOnSharedPreferenceChangeListener(outlineListener)
+        updateActionOutline()
+    }
+
+    override fun onDetachedFromWindow() {
+        LauncherPrefs.getPrefs(context).unregisterOnSharedPreferenceChangeListener(outlineListener)
+        actionOutline?.removeFrom(this)
+        actionOutline = null
+        super.onDetachedFromWindow()
+    }
 
     private val clearAllButtonAlpha =
         object : MultiValueAlpha(this, Alpha.entries.size) {
