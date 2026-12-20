@@ -594,7 +594,7 @@
     <string name="hotseat_search_spacing_title">Search bar spacing</string>
     <string name="hotseat_search_spacing_summary">Space between the search bar and hotseat icons</string>
     <string name="hotseat_top_spacing_title">Hotseat top spacing</string>
-    <string name="hotseat_top_spacing_summary">Space between the hotseat and the home screen grid</string>
+    <string name="hotseat_top_spacing_summary">Space between the home screen grid and the row below it</string>
     
     <!-- clear home screen -->
     <string name="home_screen_actions">Home screen actions</string>

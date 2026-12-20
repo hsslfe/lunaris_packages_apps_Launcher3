@@ -384,7 +384,7 @@ public class SettingsHomescreen extends ComposeSettingsActivity
             boolean customWidget = com.android.launcher3.qsb.DockSearchWidgetHelper
                     .isCustomWidgetEnabled(getContext());
             showHotseatOption(LauncherPrefs.HOTSEAT_SEARCH_SPACING.getSharedPrefKey(),
-                    Utilities.showQSB(requireContext()));
+                    Utilities.showQSB(requireContext()) || Utilities.showCompactQSB(requireContext()));
             setQsbPrefEnabled(LauncherPrefs.QSB_STYLE_GOOGLE.getSharedPrefKey(),
                     !isCompact && !customWidget);
             setQsbPrefEnabled(LauncherPrefs.SEARCH_BAR_BLUR.getSharedPrefKey(),

@@ -204,9 +204,7 @@ public class Hotseat extends CellLayout implements Insettable {
     }
 
     private View createQsbView(Context context) {
-        if (Utilities.isGSAEnabled(context)
-                && LauncherPrefs.DOCK_SEARCH.get(context)
-                && LauncherPrefs.COMPACT_SEARCH_BAR.get(context)) {
+        if (Utilities.showCompactQSB(context)) {
             View view = LayoutInflater.from(context).inflate(R.layout.search_container_hotseat_compact,
                     this, false);
             bindQsbTag(view);
@@ -415,7 +413,7 @@ public class Hotseat extends CellLayout implements Insettable {
         Rect padding = grid.getHotseatLayoutPadding(getContext());
         if (isCompactSearchBarEnabled() && !grid.isVerticalBarLayout()) {
             int compactSearchSpace = grid.getHotseatProfile().getQsbHeight()
-                    + grid.hotseatQsbSpace;
+                    + grid.searchBarGapPx;
             lp.height += compactSearchSpace;
             padding.top += compactSearchSpace;
         }

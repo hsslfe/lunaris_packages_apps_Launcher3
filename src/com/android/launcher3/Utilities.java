@@ -1132,6 +1132,12 @@ public final class Utilities {
                                 context));
     }
 
+    public static boolean showCompactQSB(Context context) {
+        return LauncherPrefs.DOCK_SEARCH.get(context)
+                && LauncherPrefs.COMPACT_SEARCH_BAR.get(context)
+                && isGSAEnabled(context);
+    }
+
     private static boolean isQSBEnabled(Context context) {
         return LauncherPrefs.DOCK_SEARCH.get(context)
                 && !LauncherPrefs.COMPACT_SEARCH_BAR.get(context);
