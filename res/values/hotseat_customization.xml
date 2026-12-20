@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="hotseat_customization_title">Hotseat customization</string>
+    <string name="hotseat_customization_summary">Background, outline and dock layout</string>
+    <string name="hotseat_background_section">Background</string>
+    <string name="hotseat_outline_section">Outline</string>
+    <string name="hotseat_layout_section">Layout</string>
+    <string name="hotseat_background_color">Background color</string>
+    <string name="hotseat_custom_fill">Custom background color</string>
+    <string name="hotseat_transparency">Background transparency</string>
+    <string name="hotseat_glass">Glass finish</string>
+    <string name="hotseat_contrast">Adaptive contrast</string>
+    <string name="hotseat_show_outline">Show outline</string>
+    <string name="hotseat_outline_color">Outline color</string>
+    <string name="hotseat_custom_outline">Custom outline color</string>
+    <string name="hotseat_outline_transparency">Outline transparency</string>
+    <string name="hotseat_outline_width">Outline thickness</string>
+    <string name="hotseat_outline_width_dp">%1$.1f dp</string>
+    <string name="hotseat_outline_style">Outline style</string>
+    <string name="hotseat_color_default">Default</string>
+    <string name="hotseat_color_monet">Monet</string>
+    <string name="hotseat_color_adaptive">Adaptive</string>
+    <string name="hotseat_color_custom">Custom</string>
+    <string name="hotseat_color_match">Match background</string>
+    <string-array name="hotseat_color_mode_entries">
+        <item>@string/hotseat_color_default</item>
+        <item>@string/hotseat_color_monet</item>
+        <item>@string/hotseat_color_adaptive</item>
+        <item>@string/hotseat_color_custom</item>
+    </string-array>
+    <string-array name="hotseat_color_mode_values" translatable="false">
+        <item>default</item>
+        <item>monet</item>
+        <item>adaptive</item>
+        <item>custom</item>
+    </string-array>
+    <string-array name="hotseat_outline_mode_entries">
+        <item>@string/hotseat_color_default</item>
+        <item>@string/hotseat_color_monet</item>
+        <item>@string/hotseat_color_match</item>
+        <item>@string/hotseat_color_custom</item>
+    </string-array>
+    <string-array name="hotseat_outline_mode_values" translatable="false">
+        <item>default</item>
+        <item>monet</item>
+        <item>match</item>
+        <item>custom</item>
+    </string-array>
+    <string-array name="hotseat_outline_style_entries">
+        <item>Solid</item>
+        <item>Subtle gradient</item>
+    </string-array>
+    <string-array name="hotseat_outline_style_values" translatable="false">
+        <item>solid</item>
+        <item>gradient</item>
+    </string-array>
+</resources>

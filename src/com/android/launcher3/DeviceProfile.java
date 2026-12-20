@@ -151,6 +151,7 @@ public class DeviceProfile {
     public int hotseatBarSizePx;
     public int hotseatBarBottomSpacePx;
     public int hotseatQsbSpace;
+    public final int searchBarGapPx;
     public int hotseatQsbWidth; // only used when isQsbInline
     public final int hotseatQsbHeight;
     public final int hotseatQsbVisualHeight;
@@ -250,6 +251,7 @@ public class DeviceProfile {
         isPredictiveBackSwipe = false;
         isQsbInline = false;
         isQsbVisible = true;
+        searchBarGapPx = 0;
         isLeftRightSplit = false;
         mIsScalableGrid = false;
         mTypeIndex = 0;
@@ -434,6 +436,21 @@ public class DeviceProfile {
             }
         }
 
+        // Scale only the gap above the bottom search bar, after navigation insets are resolved.
+        // Keep room for the dock's rounded background even at minimum spacing.
+        if ((isQsbVisible || Utilities.showCompactQSB(context))
+                && !isQsbInline && !isVerticalBarLayout()) {
+            int percent = Utilities.boundToRange(LauncherPrefs.HOTSEAT_SEARCH_SPACING.get(context),
+                    0, 200);
+            int minimum = Math.min(hotseatQsbSpace,
+                    pxFromDp(HotseatProfile.BACKGROUND_ICON_PADDING_DP, mMetrics));
+            searchBarGapPx = minimum + Math.round((hotseatQsbSpace - minimum) * percent / 100f);
+            // The compact pill sits above the icons. Keep their bottom inset unchanged.
+            if (isQsbVisible) hotseatQsbSpace = searchBarGapPx;
+        } else {
+            searchBarGapPx = hotseatQsbSpace;
+        }
+
         if (mIsResponsiveGrid) {
             updateHotseatSizes(mResponsiveWorkspaceCellSpec.getIconSize());
         } else {
@@ -456,7 +473,7 @@ public class DeviceProfile {
             int numWorkspaceColumns = getPanelCount() * inv.numColumns;
             // don't use availableHeightPx because it subtracts mInsets.bottom
             int availableResponsiveHeight = mDeviceProperties.getHeightPx() - mInsets.top
-                    - (isVerticalBarLayout() ? 0 : hotseatBarSizePx);
+                    - (isVerticalBarLayout() ? 0 : hotseatBarSizePx + searchBarGapPx - hotseatQsbSpace);
             float responsiveAspectRatio =
                     (float) mDeviceProperties.getWidthPx() / mDeviceProperties.getHeightPx();
 
@@ -545,7 +562,7 @@ public class DeviceProfile {
                 /*isSeascape*/ isSeascape(),
                 /*hotseatProfile*/ hotseatProfile,
                 /*hotseatBarBottomSpacePx*/ hotseatBarBottomSpacePx,
-                /*hotseatQsbSpace*/hotseatQsbSpace,
+                /*hotseatQsbSpace*/ searchBarGapPx,
                 /*hotseatBarSizePx*/hotseatBarSizePx
         );
 
