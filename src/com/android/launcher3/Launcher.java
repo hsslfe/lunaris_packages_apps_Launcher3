@@ -65,6 +65,7 @@ import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
 import static com.android.launcher3.LauncherState.ALL_APPS;
+import static com.android.launcher3.LauncherState.APP_LIBRARY;
 import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.FLAG_MULTI_PAGE;
 import static com.android.launcher3.LauncherState.FLAG_NON_INTERACTIVE;
@@ -185,6 +186,10 @@ import com.android.launcher3.allapps.DiscoveryBounce;
 import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.anim.PropertyListBuilder;
+import com.android.launcher3.applibrary.AppLibraryTouchController;
+import com.android.launcher3.applibrary.AppLibraryTransitionController;
+import com.android.launcher3.applibrary.model.AppLibraryModel;
+import com.android.launcher3.applibrary.view.AppLibraryContainerView;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.celllayout.CellPosMapper;
 import com.android.launcher3.celllayout.CellPosMapper.CellPos;
@@ -388,6 +393,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Thunk
     ActivityAllAppsContainerView<Launcher> mAppsView;
     AllAppsTransitionController mAllAppsController;
+    AppLibraryContainerView mAppLibraryView;
+    AppLibraryTransitionController mAppLibraryTransitionController;
+    AppLibraryModel mAppLibraryModel;
     // Views that should be blurred when All Apps is open or depth is otherwise applied.
     private List<View> mDepthBlurTargets;
 
@@ -496,6 +504,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         initDragController();
         mAllAppsController = new AllAppsTransitionController(this);
+        mAppLibraryTransitionController = new AppLibraryTransitionController(this);
         mStateManager = new StateManager<>(this, NORMAL);
         if (refactorTaskbarUiState()) {
             mStateManager.setLauncherUiState(mLauncherUiState);
@@ -1253,12 +1262,14 @@ public class Launcher extends StatefulActivity<LauncherState>
         AccessibilityManagerCompat.sendStateEventToTest(this, state.ordinal);
 
         if (state == NORMAL) {
-            // Re-enable any Un/InstallShortcutReceiver and now process any queued items
             ItemInstallQueue.INSTANCE.get(this)
                     .resumeModelPush(FLAG_DRAG_AND_DROP);
 
-            // Clear any rotation locks when going to normal state
             getRotationHelper().setCurrentStateRequest(REQUEST_NONE);
+
+            if (mAppLibraryTransitionController != null) {
+                mAppLibraryTransitionController.setState(NORMAL);
+            }
         }
 
         if (ALL_APPS.equals(mPrevLauncherState) && !ALL_APPS.equals(state)
@@ -1433,6 +1444,13 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Setup the drag controller (drop targets have to be added in reverse order in priority)
         mDropTargetBar.setup(mDragController);
         mAllAppsController.setupViews(mScrimView, mAppsView);
+        mAppLibraryView = findViewById(R.id.app_library_view);
+        if (mAppLibraryView != null) {
+            mAppLibraryTransitionController.setupViews(mAppLibraryView);
+            mAppLibraryModel = new AppLibraryModel(this, mAppsView.getAppsStore(),
+                    LauncherPrefs.APP_LIBRARY_ENABLED.get(this));
+            mAppLibraryView.setModel(mAppLibraryModel);
+        }
 
         mWorkspace.getPageIndicator().setShouldAutoHide(!keepsPageIndicatorShown());
         mWorkspace.getPageIndicator().setPaintColor(Themes.getAttrBoolean(
@@ -1776,22 +1794,29 @@ public class Launcher extends StatefulActivity<LauncherState>
         if (!canOpenAllApps()) {
             return;
         }
-        if (getStateManager().isInStableState(ALL_APPS)) {
+        boolean isAppLibraryEnabled = LauncherPrefs.get(this).get(LauncherPrefs.APP_LIBRARY_ENABLED);
+        LauncherState targetAllAppsState = isAppLibraryEnabled ? LauncherState.APP_LIBRARY : ALL_APPS;
+        if (getStateManager().isInStableState(targetAllAppsState)) {
             getStateManager().goToState(NORMAL, alreadyOnHome);
         } else {
             if (mWorkspace.isOverlayShown()) {
-                mOverlayManager.hideOverlay(/* animate */true);
+                mOverlayManager.hideOverlay(true);
             }
             AbstractFloatingView.closeAllOpenViews(this);
-            getStateManager().goToState(ALL_APPS, true /* animated */,
+            getStateManager().goToState(targetAllAppsState, true,
                     new AnimationSuccessListener() {
                         @Override
                         public void onAnimationSuccess(Animator animator) {
-                            if (focusSearch
-                                    && mAppsView.getSearchUiManager().getEditText() != null) {
-                                mAppsView.getSearchUiManager().getEditText().requestFocus();
+                            if (focusSearch) {
+                                if (isAppLibraryEnabled && mAppLibraryView != null
+                                        && mAppLibraryView.getSearchBar() != null
+                                        && mAppLibraryView.getSearchBar().getEditText() != null) {
+                                    mAppLibraryView.getSearchBar().getEditText().requestFocus();
+                                } else if (mAppsView.getSearchUiManager().getEditText() != null) {
+                                    mAppsView.getSearchUiManager().getEditText().requestFocus();
+                                }
                             }
-                        }
+                         }
                     });
         }
     }
@@ -1806,12 +1831,17 @@ public class Launcher extends StatefulActivity<LauncherState>
             return;
         }
         AbstractFloatingView.closeAllOpenViews(this);
-        getStateManager().goToState(ALL_APPS, alreadyOnHome);
-        if (mAppsView.isSearching()) {
-            mAppsView.getSearchUiManager().resetSearch();
-        }
-        if (mAppsView.getCurrentPage() != tab) {
-            mAppsView.switchToTab(tab);
+        boolean isAppLibraryEnabled = LauncherPrefs.get(this).get(LauncherPrefs.APP_LIBRARY_ENABLED);
+        if (isAppLibraryEnabled) {
+            getStateManager().goToState(LauncherState.APP_LIBRARY, alreadyOnHome);
+        } else {
+            getStateManager().goToState(ALL_APPS, alreadyOnHome);
+            if (mAppsView.isSearching()) {
+                mAppsView.getSearchUiManager().resetSearch();
+            }
+            if (mAppsView.getCurrentPage() != tab) {
+                mAppsView.switchToTab(tab);
+            }
         }
     }
 
@@ -1893,6 +1923,10 @@ public class Launcher extends StatefulActivity<LauncherState>
         mAppWidgetHolder.destroy();
         mWidgetVisibilityTracker.destroy();
         mWidgetPickerDataProvider.destroy();
+
+        if (mAppLibraryModel != null) {
+            mAppLibraryModel.destroy();
+        }
 
         TextKeyListener.getInstance().release();
         mModelCallbacks.clearPendingBinds();
@@ -2364,14 +2398,22 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
 
         RunnableList result = super.startActivitySafely(v, intent, item);
-        if (result != null && v instanceof BubbleTextView) {
-            // This is set to the view that launched the activity that navigated the user away
-            // from launcher. Since there is no callback for when the activity has finished
-            // launching, enable the press state and keep this reference to reset the press
-            // state when we return to launcher.
-            BubbleTextView btv = (BubbleTextView) v;
-            btv.setStayPressed(true);
-            result.add(() -> btv.setStayPressed(false));
+        if (result != null) {
+            result.add(() -> {
+                if (isInState(APP_LIBRARY)) {
+                    getStateManager().goToState(NORMAL, false);
+                }
+            });
+
+            if (v instanceof BubbleTextView) {
+                // This is set to the view that launched the activity that navigated the user away
+                // from launcher. Since there is no callback for when the activity has finished
+                // launching, enable the press state and keep this reference to reset the press
+                // state when we return to launcher.
+                BubbleTextView btv = (BubbleTextView) v;
+                btv.setStayPressed(true);
+                result.add(() -> btv.setStayPressed(false));
+            }
         }
         return result;
     }
@@ -2897,6 +2939,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
      public void collectStateHandlers(List<StateHandler<LauncherState>> out) {
         out.add(getAllAppsController());
+        out.add(getAppLibraryController());
         out.add(getWorkspace());
         HomeClockView homeClock = findViewById(R.id.home_clock);
         if (homeClock != null) out.add(homeClock);
@@ -2907,8 +2950,12 @@ public class Launcher extends StatefulActivity<LauncherState>
             return new TouchController[] {
                     getDragController(), new FreeformTwistTouchController(this)};
         }
-        return new TouchController[] {getDragController(),
-                new FreeformTwistTouchController(this), new AllAppsSwipeController(this)};
+        return new TouchController[] {
+                getDragController(),
+                new AllAppsSwipeController(this),
+                new AppLibraryTouchController(this),
+                new FreeformTwistTouchController(this)
+        };
     }
 
     public boolean canOpenAllApps() {
@@ -3217,6 +3264,18 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     public AllAppsTransitionController getAllAppsController() {
         return mAllAppsController;
+    }
+
+    public AppLibraryContainerView getAppLibraryView() {
+        return mAppLibraryView;
+    }
+
+    public AppLibraryTransitionController getAppLibraryController() {
+        return mAppLibraryTransitionController;
+    }
+
+    public AppLibraryModel getAppLibraryModel() {
+        return mAppLibraryModel;
     }
 
     @Override

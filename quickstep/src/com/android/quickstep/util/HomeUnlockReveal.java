@@ -359,6 +359,7 @@ public final class HomeUnlockReveal
         private final CosUnlockAnimationSpec.Spring mSpring;
         private float mMinimumVisibleChange;
         private double mFinishedAt = Double.POSITIVE_INFINITY;
+        private double mMaxDuration = Double.NaN;
         float value;
 
         SpringState(CosUnlockAnimationSpec.Spring spring, float minimumVisibleChange) {
@@ -370,6 +371,7 @@ public final class HomeUnlockReveal
             if (minimumVisibleChange < mMinimumVisibleChange) {
                 mMinimumVisibleChange = minimumVisibleChange;
                 mFinishedAt = Double.POSITIVE_INFINITY;
+                mMaxDuration = Double.NaN;
             }
         }
 
@@ -386,7 +388,10 @@ public final class HomeUnlockReveal
         }
 
         double maxDuration() {
-            return mSpring.maxDuration(mMinimumVisibleChange);
+            if (Double.isNaN(mMaxDuration)) {
+                mMaxDuration = mSpring.maxDuration(mMinimumVisibleChange);
+            }
+            return mMaxDuration;
         }
 
         double landingTime(float tolerance) {
