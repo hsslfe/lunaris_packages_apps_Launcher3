@@ -47,6 +47,7 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
+import android.view.WindowManager;
 
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.R;
@@ -74,6 +75,7 @@ public class AssistantInputConsumer extends DelegateInputConsumer {
     // From //java/com/google/android/apps/gsa/assistant/shared/proto/opa_trigger.proto.
     private static final int OPA_BUNDLE_TRIGGER_DIAG_SWIPE_GESTURE = 83;
 
+    private boolean mFromLeftCorner;
     private final PointF mDownPos = new PointF();
     private final PointF mLastPos = new PointF();
     private final PointF mStartDragPos = new PointF();
@@ -134,6 +136,8 @@ public class AssistantInputConsumer extends DelegateInputConsumer {
             case ACTION_DOWN: {
                 mActivePointerId = ev.getPointerId(0);
                 mDownPos.set(ev.getX(), ev.getY());
+                mFromLeftCorner = ev.getX() < mContext.getSystemService(WindowManager.class)
+                        .getMaximumWindowMetrics().getBounds().width() / 2f;
                 mLastPos.set(mDownPos);
                 mTimeFraction = 0;
                 break;
@@ -244,8 +248,10 @@ public class AssistantInputConsumer extends DelegateInputConsumer {
     }
 
     private void startAssistantInternal() {
-        sendEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HOME, KeyEvent.FLAG_LONG_SWIPE);
-        sendEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HOME, KeyEvent.FLAG_LONG_SWIPE);
+        final int flags = KeyEvent.FLAG_LONG_SWIPE
+                | (mFromLeftCorner ? KeyEvent.FLAG_LONG_SWIPE_FROM_LEFT : 0);
+        sendEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HOME, flags);
+        sendEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HOME, flags);
 
         RecentsViewContainer container = mContainerInterface.getCreatedContainer();
         if (container != null) {
