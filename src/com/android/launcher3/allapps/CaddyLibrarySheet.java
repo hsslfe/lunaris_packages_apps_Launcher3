@@ -92,6 +92,8 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     private OneShotPreDrawListener mOpenListener;
     private float mScrimProgress = 0f;
     private int mLastBlurRadius = 0;
+    private final float mTargetBlurRadius;
+    private final int mMaxScrimAlpha;
     private boolean mOutsideTap;
     private float mDownX;
     private float mDownY;
@@ -105,6 +107,8 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             boolean editing, Runnable onFavoritesChanged, @Nullable View sourceView) {
         super(activityContext.asContext(), null);
         mActivityContext = activityContext;
+        mTargetBlurRadius = Math.min(dp(24), LauncherPrefs.BLUR_DEPTH.get(getContext()));
+        mMaxScrimAlpha = Utilities.isDarkTheme(getContext()) ? 120 : 75;
         mTouchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         mDragController = activityContext.getDragController();
         mApps = List.copyOf(apps);
@@ -610,14 +614,9 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
         if (appsView == null || !appsView.isAttachedToWindow() || !appsView.isHardwareAccelerated()) {
             return;
         }
-        if (!CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()
-                || LauncherPrefs.BLUR_DEPTH.get(getContext()) <= 0) {
-            mLastBlurRadius = 0;
-            appsView.setRenderEffect(null);
-            return;
-        }
-        float targetBlurRadius = Math.min(dp(24), LauncherPrefs.BLUR_DEPTH.get(getContext()));
-        int rounded = Math.round(progress * targetBlurRadius);
+        int rounded = mTargetBlurRadius > 0
+                && CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()
+                ? Math.round(progress * mTargetBlurRadius) : 0;
         if (rounded <= 0 || progress <= 0f) {
             if (mLastBlurRadius != 0) {
                 mLastBlurRadius = 0;
@@ -644,8 +643,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     @Override
     protected void onDraw(Canvas canvas) {
         if (mScrimProgress > 0f) {
-            int maxAlpha = Utilities.isDarkTheme(getContext()) ? 120 : 75;
-            int alpha = Math.round(mScrimProgress * maxAlpha);
+            int alpha = Math.round(mScrimProgress * mMaxScrimAlpha);
             canvas.drawColor(Color.argb(alpha, 0, 0, 0));
         }
         super.onDraw(canvas);
