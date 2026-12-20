@@ -64,10 +64,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.preference.ListPreference
 import androidx.preference.TwoStatePreference
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.settings.CaddyCardSelectorPreference
 import com.android.launcher3.settings.preferences.ColorPreference
 import com.android.launcher3.settings.preferences.CustomSeekBarPreference
+import com.android.launcher3.settings.preferences.HotseatSliderPreference
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -354,11 +357,22 @@ private fun SliderPreference(pref: CustomSeekBarPreference, revision: Int, onCha
             ?.toString()
             ?.takeIf { it.isNotEmpty() }
             ?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        it,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val searchGap = pref.key == LauncherPrefs.HOTSEAT_SEARCH_SPACING.sharedPrefKey
+                    if (searchGap || pref.key == LauncherPrefs.HOTSEAT_TOP_SPACING.sharedPrefKey) {
+                        val compact = remember(pref, revision) { Utilities.showCompactQSB(pref.context) }
+                        SpacingPreview(searchGap, compact, value)
+                    }
+                }
             }
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -418,6 +432,10 @@ private fun SliderPreference(pref: CustomSeekBarPreference, revision: Int, onCha
                     (pref.min + ((it - pref.min) / pref.interval).roundToInt() * pref.interval)
                         .coerceIn(pref.min, pref.max)
                         .toFloat()
+                if (pref is HotseatSliderPreference && value.roundToInt() != pref.value) {
+                    pref.commitValue(value.roundToInt())
+                    onChanged()
+                }
             },
             onValueChangeFinished = {
                 pref.commitValue(value.roundToInt())
@@ -428,6 +446,32 @@ private fun SliderPreference(pref: CustomSeekBarPreference, revision: Int, onCha
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
         )
+    }
+}
+
+/** Show the gap while dragging. Rebuild the device profile only when the gesture ends. */
+@Composable
+private fun SpacingPreview(searchGap: Boolean, compact: Boolean, percent: Float) {
+    val dock = MaterialTheme.colorScheme.primary
+    val other = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(72.dp, 48.dp)) {
+        val radius = 4.dp.toPx()
+        val gap = (14f + 12f * percent / 100f).dp.toPx()
+        // Keep both rows inside the preview at the expanded 200% search gap.
+        val lower = maxOf(size.height - 8.dp.toPx(), gap + radius + 1.dp.toPx())
+        val upper = lower - gap
+        fun row(y: Float, pill: Boolean, color: Color) {
+            if (pill) {
+                val width = if (compact) size.width * .55f else size.width
+                drawRoundRect(color, Offset((size.width - width) / 2, y - radius),
+                    Size(width, 2 * radius), CornerRadius(radius))
+            } else {
+                repeat(4) { drawCircle(color, radius, Offset((it + .5f) * size.width / 4, y)) }
+            }
+        }
+        val pillAbove = compact && searchGap
+        row(upper, pillAbove, if (searchGap && !compact) dock else other)
+        row(lower, searchGap != compact, if (searchGap && !compact) other else dock)
     }
 }
 

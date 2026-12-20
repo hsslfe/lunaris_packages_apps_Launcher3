@@ -19,6 +19,7 @@ package com.android.launcher3;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
 
 import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X;
+import static com.android.launcher3.deviceprofile.HotseatProfile.BACKGROUND_ICON_PADDING_DP;
 import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_BUBBLE_ADJUSTMENT_ANIM;
 
 import android.animation.AnimatorSet;
@@ -31,7 +32,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Process;
 import android.util.AttributeSet;
 import android.view.CrossWindowBlurListeners;
@@ -45,7 +45,6 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
-import androidx.core.graphics.ColorUtils;
 
 import com.android.axion.blur.ui.view.AxViewBackdropBlur;
 import com.android.launcher3.ShortcutAndWidgetContainer.TranslationProvider;
@@ -65,7 +64,9 @@ import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
 import com.android.launcher3.util.MultiTranslateDelegate;
 import com.android.launcher3.util.MultiValueAlpha;
+import com.android.launcher3.util.OnColorHintListener;
 import com.android.launcher3.util.Themes;
+import com.android.launcher3.util.WallpaperColorHints;
 import com.android.launcher3.views.ActivityContext;
 
 import java.io.PrintWriter;
@@ -105,7 +106,6 @@ public class Hotseat extends CellLayout implements Insettable {
     // Ratio of empty space, qsb should take up to appear visually centered.
     public static final float QSB_CENTER_FACTOR = .325f;
     private static final int BUBBLE_BAR_ADJUSTMENT_ANIMATION_DURATION_MS = 250;
-    private static final float BACKGROUND_ICON_PADDING_DP = 10f;
     private static final float BACKGROUND_END_PADDING_DP = 14f;
 
     public static final String HOTSEAT_SHAPE_CAPSULE = "capsule";
@@ -125,7 +125,8 @@ public class Hotseat extends CellLayout implements Insettable {
     private View mQsb;
 
     private final AxViewBackdropBlur mBackdropBlur = new AxViewBackdropBlur(this, false);
-    private final GradientDrawable mBackgroundTintDrawable = new GradientDrawable();
+    private final HotseatBackground mDockBackground = new HotseatBackground();
+    private final OnColorHintListener mWallpaperListener = hints -> updateBackgroundPreferences();
     private final Rect mPillRect = new Rect();
     private final Rect mTempCellRect1 = new Rect();
     private final Rect mTempCellRect2 = new Rect();
@@ -140,7 +141,28 @@ public class Hotseat extends CellLayout implements Insettable {
     private int mBlurDepth;
     private boolean mCrossWindowBlurEnabled;
     private final Consumer<Boolean> mCrossWindowBlurListener = this::onCrossWindowBlurEnabledChanged;
-    private final LauncherPrefChangeListener mPrefChangeListener = key -> updateBackgroundPreferences();
+    private static final Item[] BACKGROUND_PREFS = {
+        LauncherPrefs.SHOW_HOTSEAT_BG, LauncherPrefs.HOTSEAT_BLUR, LauncherPrefs.HOTSEAT_SHAPE,
+        LauncherPrefs.BLUR_DEPTH, LauncherPrefs.HOTSEAT_OPACITY,
+        LauncherPrefs.HOTSEAT_COLOR_MODE,
+        LauncherPrefs.HOTSEAT_CUSTOM_COLOR,
+        LauncherPrefs.HOTSEAT_GLASS,
+        LauncherPrefs.HOTSEAT_CONTRAST,
+        LauncherPrefs.HOTSEAT_OUTLINE,
+        LauncherPrefs.HOTSEAT_OUTLINE_MODE,
+        LauncherPrefs.HOTSEAT_OUTLINE_COLOR,
+        LauncherPrefs.HOTSEAT_OUTLINE_TRANSPARENCY,
+        LauncherPrefs.HOTSEAT_OUTLINE_WIDTH,
+        LauncherPrefs.HOTSEAT_OUTLINE_STYLE,
+    };
+    private final LauncherPrefChangeListener mPrefChangeListener = key -> {
+        for (Item item : BACKGROUND_PREFS) {
+            if (key == null || item.getSharedPrefKey().equals(key)) {
+                updateBackgroundPreferences();
+                return;
+            }
+        }
+    };
 
     public Hotseat(Context context) {
         this(context, null);
@@ -182,9 +204,7 @@ public class Hotseat extends CellLayout implements Insettable {
     }
 
     private View createQsbView(Context context) {
-        if (Utilities.isGSAEnabled(context)
-                && LauncherPrefs.DOCK_SEARCH.get(context)
-                && LauncherPrefs.COMPACT_SEARCH_BAR.get(context)) {
+        if (Utilities.showCompactQSB(context)) {
             View view = LayoutInflater.from(context).inflate(R.layout.search_container_hotseat_compact,
                     this, false);
             bindQsbTag(view);
@@ -393,7 +413,7 @@ public class Hotseat extends CellLayout implements Insettable {
         Rect padding = grid.getHotseatLayoutPadding(getContext());
         if (isCompactSearchBarEnabled() && !grid.isVerticalBarLayout()) {
             int compactSearchSpace = grid.getHotseatProfile().getQsbHeight()
-                    + grid.hotseatQsbSpace;
+                    + grid.searchBarGapPx;
             lp.height += compactSearchSpace;
             padding.top += compactSearchSpace;
         }
@@ -519,12 +539,8 @@ public class Hotseat extends CellLayout implements Insettable {
         mCrossWindowBlurEnabled = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
         CrossWindowBlurListeners.getInstance().addListener(
                 getContext().getMainExecutor(), mCrossWindowBlurListener);
-        LauncherPrefs.get(getContext()).addListener(mPrefChangeListener,
-                LauncherPrefs.SHOW_HOTSEAT_BG,
-                LauncherPrefs.HOTSEAT_BLUR,
-                LauncherPrefs.HOTSEAT_SHAPE,
-                LauncherPrefs.BLUR_DEPTH,
-                LauncherPrefs.HOTSEAT_OPACITY);
+        WallpaperColorHints.get(getContext()).registerOnColorHintsChangedListener(mWallpaperListener);
+        LauncherPrefs.get(getContext()).addListener(mPrefChangeListener, BACKGROUND_PREFS);
         updateBackgroundPreferences();
     }
 
@@ -536,12 +552,8 @@ public class Hotseat extends CellLayout implements Insettable {
         }
         mBackdropBlur.onDetachedFromWindow();
         CrossWindowBlurListeners.getInstance().removeListener(mCrossWindowBlurListener);
-        LauncherPrefs.get(getContext()).removeListener(mPrefChangeListener,
-                LauncherPrefs.SHOW_HOTSEAT_BG,
-                LauncherPrefs.HOTSEAT_BLUR,
-                LauncherPrefs.HOTSEAT_SHAPE,
-                LauncherPrefs.BLUR_DEPTH,
-                LauncherPrefs.HOTSEAT_OPACITY);
+        WallpaperColorHints.get(getContext()).unregisterOnColorsChangedListener(mWallpaperListener);
+        LauncherPrefs.get(getContext()).removeListener(mPrefChangeListener, BACKGROUND_PREFS);
         super.onDetachedFromWindow();
     }
 
@@ -583,12 +595,7 @@ public class Hotseat extends CellLayout implements Insettable {
         mHotseatShape = LauncherPrefs.HOTSEAT_SHAPE.get(context);
         mBlurDepth = Math.max(0, LauncherPrefs.BLUR_DEPTH.get(context));
         mBackdropBlur.setBlurRadiusPx(mBlurDepth);
-        int opacity = Utilities.boundToRange(LauncherPrefs.HOTSEAT_OPACITY.get(context), 0, 100);
-        int baseColor = context.getColor(R.color.appseat_color);
-        mBackgroundTintDrawable.setColor(ColorUtils.setAlphaComponent(baseColor,
-                Math.round(255f * opacity / 100f)));
-        mBackgroundTintDrawable.setStroke(Math.max(1, Utilities.dpToPx(1f)),
-                Color.argb(35, 255, 255, 255));
+        mDockBackground.update(context);
         if (wasShowingBackground != mShowHotseatBg && mHasInsets) {
             setInsets(mInsets);
         }
@@ -626,15 +633,7 @@ public class Hotseat extends CellLayout implements Insettable {
         }
 
         updatePillBounds();
-        float cornerRadius;
-        if (HOTSEAT_SHAPE_ROUNDED_SQUARE.equals(mHotseatShape)) {
-            float maxRadius = Math.min(mPillRect.width(), mPillRect.height()) / 2f;
-            float defaultRadius = getContext().getResources().getDimension(
-                    R.dimen.hotseat_rounded_square_corner_radius);
-            cornerRadius = Math.min(maxRadius, defaultRadius);
-        } else {
-            cornerRadius = Math.min(mPillRect.width(), mPillRect.height()) / 2f;
-        }
+        float cornerRadius = HotseatBackground.radius(getContext(), mPillRect, mHotseatShape);
         boolean drewBlur = false;
         if (canvas.isHardwareAccelerated()) {
             updateBlurState();
@@ -643,19 +642,9 @@ public class Hotseat extends CellLayout implements Insettable {
                         mPillRect.right, mPillRect.bottom, cornerRadius);
             }
         }
-        if (drewBlur && mBackdropBlur.isTintOverrideEnabled()) {
-            mBackdropBlur.drawRim(canvas, mPillRect.left, mPillRect.top, mPillRect.right,
-                    mPillRect.bottom, cornerRadius, Math.round(255f * iconAlpha));
-            return;
-        }
-
-        if (mBackgroundTintDrawable.getCornerRadius() != cornerRadius) {
-            mBackgroundTintDrawable.setCornerRadius(cornerRadius);
-        }
-        mBackgroundTintDrawable.setBounds(mPillRect);
-        mBackgroundTintDrawable.setAlpha(Math.round(255f * iconAlpha));
-        mBackgroundTintDrawable.draw(canvas);
-        if (drewBlur) {
+        mDockBackground.draw(canvas, mPillRect, cornerRadius, iconAlpha,
+                drewBlur && mBackdropBlur.isTintOverrideEnabled());
+        if (drewBlur && mDockBackground.useBlurRim()) {
             mBackdropBlur.drawRim(canvas, mPillRect.left, mPillRect.top, mPillRect.right,
                     mPillRect.bottom, cornerRadius, Math.round(255f * iconAlpha));
         }

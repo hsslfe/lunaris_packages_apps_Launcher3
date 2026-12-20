@@ -36,6 +36,7 @@ import com.android.launcher3.util.CellContentDimensions
 import com.android.launcher3.util.IconSizeSteps
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * All the variables that visually define the Workspace and are dependant on the device
@@ -257,6 +258,7 @@ data class WorkspaceProfile(
             hotseatQsbSpace: Int,
             isQsbInline: Boolean,
             context: Context? = null,
+            workspaceGapPx: Int = 0,
         ): Int {
             return when {
                 isVerticalLayout -> {
@@ -268,18 +270,25 @@ data class WorkspaceProfile(
                     (max(iconSizePx, hotseatProfile.qsbVisualHeight) + hotseatBarBottomSpacePx)
                 }
                 else -> {
-                    val qsbHeight = if (context != null 
-                        && LauncherPrefs.DOCK_SEARCH.get(context)
-                        && LauncherPrefs.HOTSEAT_QSB_HEIGHT.get(context)) {
-                        hotseatProfile.qsbVisualHeight
+                    // Adjust only the workspace reservation. The hotseat itself (including the
+                    // search bar) keeps its measured height and remains anchored to the bottom.
+                    val hasSearch = context != null && LauncherPrefs.DOCK_SEARCH.get(context)
+                    val qsbHeight = if (hasSearch) hotseatProfile.qsbVisualHeight else 0
+                    val percent = context?.let { LauncherPrefs.HOTSEAT_TOP_SPACING.get(it) }
+                        ?.coerceIn(0, 150) ?: 100
+                    // A full QSB height can exceed the free space on a short grid. Keep the
+                    // dock background clear and never take space from the icons themselves.
+                    val range = if (percent < 100 && context != null) {
+                        val safeGap = ResourceUtils.pxFromDp(
+                            HotseatProfile.BACKGROUND_ICON_PADDING_DP,
+                            context.resources.displayMetrics,
+                        )
+                        min(hotseatProfile.qsbVisualHeight, max(0, workspaceGapPx - safeGap))
                     } else {
-                        0
+                        hotseatProfile.qsbVisualHeight
                     }
-                    
-                    (iconSizePx +
-                        hotseatQsbSpace +
-                        qsbHeight +
-                        hotseatBarBottomSpacePx)
+                    val offset = (range * (percent - 100) / 100f).roundToInt()
+                    iconSizePx + hotseatQsbSpace + qsbHeight + hotseatBarBottomSpacePx + offset
                 }
             }
         }
@@ -315,6 +324,7 @@ data class WorkspaceProfile(
                     hotseatQsbSpace = hotseatQsbSpace,
                     isQsbInline = isQsbInline,
                     context = context,
+                    workspaceGapPx = workspaceBottomPadding,
                 )
 
             when {
