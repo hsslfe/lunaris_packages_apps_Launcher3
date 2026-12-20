@@ -281,7 +281,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 /**
  * A list of recent tasks.
@@ -538,6 +537,8 @@ public abstract class RecentsView<
     protected final BaseContainerInterface<STATE_TYPE, ?> mContainerInterface;
     @Nullable
     protected RecentsAnimationController mRecentsAnimationController;
+    // Invalidates cleanup work created before a new gesture or overview session.
+    private long mRecentsSessionGeneration;
     @Nullable
     protected SurfaceTransactionApplier mSyncTransactionApplier;
     protected int mTaskWidth;
@@ -639,6 +640,7 @@ public abstract class RecentsView<
     private final int mTintingColor;
     @Nullable
     private ObjectAnimator mTintingAnimator;
+    private float mTintTarget;
 
     private int mOverScrollShift = 0;
     private long mScrollLastHapticTimestamp;
@@ -1381,6 +1383,13 @@ public abstract class RecentsView<
 
     @Override
     protected void onDetachedFromWindow() {
+        // Settle owned properties before pooling or reattaching this overview.
+        if (mTintingAnimator != null && mTintingAnimator.isStarted()) mTintingAnimator.end();
+        if (mActionsViewAlphaAnimator != null && mActionsViewAlphaAnimator.isStarted()) {
+            mActionsViewAlphaAnimator.end();
+        }
+        mTintingAnimator = null;
+        mActionsViewAlphaAnimator = null;
         super.onDetachedFromWindow();
 
         updateTaskStackListenerState();
@@ -1796,6 +1805,9 @@ public abstract class RecentsView<
     }
 
     public void setOverviewStateEnabled(boolean enabled) {
+        if (enabled && !mOverviewStateEnabled) {
+            mRecentsSessionGeneration++;
+        }
         mOverviewStateEnabled = enabled;
         updateTaskStackListenerState();
         mOrientationState.setRotationWatcherEnabled(enabled);
@@ -2725,13 +2737,8 @@ public abstract class RecentsView<
     protected void updateActionsViewFocusedScroll() {
         if (showAsGrid()) {
             float actionsViewAlphaValue = isFocusedTaskInExpectedScrollPosition() ? 1 : 0;
-            // If animation is already in progress towards the same end value, do not restart.
-            if (mActionsViewAlphaAnimator == null || !mActionsViewAlphaAnimator.isStarted()
-                    || (mActionsViewAlphaAnimator.isStarted()
-                    && mActionsViewAlphaAnimatorFinalValue != actionsViewAlphaValue)) {
-                animateActionsViewAlpha(actionsViewAlphaValue,
-                        DEFAULT_ACTIONS_VIEW_ALPHA_ANIMATION_DURATION);
-            }
+            animateActionsViewAlpha(actionsViewAlphaValue,
+                    DEFAULT_ACTIONS_VIEW_ALPHA_ANIMATION_DURATION);
         }
     }
 
@@ -2740,6 +2747,11 @@ public abstract class RecentsView<
     }
 
     private void animateActionsViewAlpha(float alphaValue, long duration) {
+        if (mActionsViewAlphaAnimator != null && mActionsViewAlphaAnimator.isStarted()) {
+            if (mActionsViewAlphaAnimatorFinalValue == alphaValue) return;
+            mActionsViewAlphaAnimator.cancel();
+        }
+        if (mActionsView.getVisibilityAlpha().value == alphaValue) return;
         mActionsViewAlphaAnimator = ObjectAnimator.ofFloat(mActionsView.getVisibilityAlpha(),
                 AnimatedFloat.VALUE, alphaValue);
         mActionsViewAlphaAnimatorFinalValue = alphaValue;
@@ -2807,7 +2819,9 @@ public abstract class RecentsView<
         }
 
         int lowerIndex, upperIndex, visibleStart, visibleEnd;
-        if (showAsGrid()) {
+        final boolean grid = showAsGrid();
+        final boolean stack = !grid && isStackRecentsStyleActive();
+        if (grid) {
             int screenStart = getPagedOrientationHandler().getPrimaryScroll(this);
             int pageOrientedSize = getPagedOrientationHandler().getMeasuredSize(this);
             // For GRID_ONLY_OVERVIEW, use +/- 1 task column as visible area for preloading
@@ -2826,67 +2840,63 @@ public abstract class RecentsView<
             visibleStart = visibleEnd = 0;
         }
 
-        List<Integer> visibleTaskIds = new ArrayList<>();
+        List<Integer> visibleTaskIds = enableRefactorTaskThumbnail() ? new ArrayList<>() : null;
+        TaskView gestureTask = isGestureActive() ? getRunningTaskView() : null;
         // Update the task data for the in/visible children
-        getTaskViews().forEachWithIndexInParent((index, taskView) -> {
+        for (int index = 0; index < getChildCount(); index++) {
+            if (!(getChildAt(index) instanceof TaskView taskView)) continue;
             List<TaskContainer> containers = taskView.getTaskContainers();
             if (containers.isEmpty()) {
-                return;
+                continue;
             }
             boolean visible;
-            if (showAsGrid()) {
+            if (grid) {
                 visible = isTaskViewWithinBounds(taskView, visibleStart, visibleEnd,
                         mTaskViewsDismissPrimaryTranslations.getOrDefault(taskView, 0));
             } else {
                 visible = (index >= lowerIndex && index <= upperIndex)
-                        || (isStackRecentsStyleActive() && isStackTaskWithinBounds(taskView));
+                        || (stack && isStackTaskWithinBounds(taskView));
             }
             if (visible) {
-                // Default update all non-null tasks, then remove running ones
-                List<Task> tasksToUpdate = containers.stream()
-                        .map(TaskContainer::getTask)
-                        .collect(Collectors.toCollection(ArrayList::new));
-                if (enableRefactorTaskThumbnail()) {
-                    visibleTaskIds.addAll(
-                            tasksToUpdate.stream().map((task) -> task.key.id).toList());
-                }
-                if (tasksToUpdate.isEmpty()) {
-                    return;
-                }
                 int visibilityChanges = 0;
-                for (Task task : tasksToUpdate) {
+                for (int i = 0; i < containers.size(); i++) {
+                    Task task = containers.get(i).getTask();
+                    if (visibleTaskIds != null) {
+                        visibleTaskIds.add(task.key.id);
+                    }
                     if (!mHasVisibleTaskData.get(task.key.id)) {
                         // Ignore thumbnail update if it's current running task during the gesture
                         // We snapshot at end of gesture, it will update then
                         int changes = dataChanges;
-                        if (taskView == getRunningTaskView() && isGestureActive()) {
+                        if (taskView == gestureTask) {
                             changes &= ~TaskView.FLAG_UPDATE_THUMBNAIL;
                         }
                         visibilityChanges |= changes;
+                        mHasVisibleTaskData.put(task.key.id, true);
                     }
-                    mHasVisibleTaskData.put(task.key.id, true);
                 }
                 if (visibilityChanges != 0) {
                     taskView.onTaskListVisibilityChanged(true /* visible */, visibilityChanges);
                 }
             } else {
                 int visibilityChanges = 0;
-                for (TaskContainer container : containers) {
+                for (int i = 0; i < containers.size(); i++) {
+                    TaskContainer container = containers.get(i);
                     if (container == null) {
                         continue;
                     }
 
                     if (mHasVisibleTaskData.get(container.getTask().key.id)) {
                         visibilityChanges = dataChanges;
+                        mHasVisibleTaskData.delete(container.getTask().key.id);
                     }
-                    mHasVisibleTaskData.delete(container.getTask().key.id);
                 }
                 if (visibilityChanges != 0) {
                     taskView.onTaskListVisibilityChanged(false /* visible */, visibilityChanges);
                 }
             }
-        });
-        if (enableRefactorTaskThumbnail()) {
+        }
+        if (visibleTaskIds != null) {
             mRecentsViewModel.updateVisibleTasks(visibleTaskIds);
         }
     }
@@ -2958,6 +2968,19 @@ public abstract class RecentsView<
     public abstract StateManager<STATE_TYPE,
             ? extends StatefulContainer<STATE_TYPE>> getStateManager();
 
+    public long getRecentsSessionGeneration() {
+        return mRecentsSessionGeneration;
+    }
+
+    /** A cancelled state animation must not reset the gesture taking its place. */
+    public void resetAfterCancelledStateTransition(long generation) {
+        if (generation != mRecentsSessionGeneration || isGestureActive()
+                || (mRecentsAnimationController != null && !mEnableDrawingLiveTile)) {
+            return;
+        }
+        reset();
+    }
+
     public void reset() {
         Log.d(TAG, "reset - mEnableDrawingLiveTile: " + mEnableDrawingLiveTile
                 + ", mRecentsAnimationController: " + mRecentsAnimationController);
@@ -2983,11 +3006,12 @@ public abstract class RecentsView<
         if (mEnableDrawingLiveTile && mRecentsAnimationController != null) {
             // We own mRecentsAnimationController, finish it now to clean up.
             finishRecentsAnimation(true /* toHome */, null);
-        } else {
-            // We don't own mRecentsAnimationController, just clear the reference.
+        } else if (mRecentsAnimationController == null || !isAttachedToWindow()) {
             mRecentsAnimationController = null;
             cleanupRemoteTargets();
         }
+        // A non-live controller on an attached view still belongs to the swipe handler.
+        // Keep it and its targets until that handler finishes or cancels the animation.
         setEnableDrawingLiveTile(false);
         mBlurUtils.setDrawLiveTileBelowRecents(false);
 
@@ -3002,7 +3026,17 @@ public abstract class RecentsView<
         // visible anyway), so defer by a frame to get off the critical path, e.g. app to home.
         // Defer onto the main thread rather than the view message queue since this will not always
         // be called in the Recents In Window case.
-        MAIN_EXECUTOR.getHandler().post(this::onReset);
+        final long generation = mRecentsSessionGeneration;
+        final RunnableList sideTaskLaunchCallback = mSideTaskLaunchCallback;
+        mSideTaskLaunchCallback = null;
+        MAIN_EXECUTOR.getHandler().post(() -> {
+            if (generation == mRecentsSessionGeneration && !isGestureActive()) {
+                onReset();
+            }
+            if (sideTaskLaunchCallback != null) {
+                sideTaskLaunchCallback.executeAllAndDestroy();
+            }
+        });
     }
 
     private void onReset() {
@@ -3015,7 +3049,6 @@ public abstract class RecentsView<
         if (enableRefactorTaskThumbnail()) {
             mRecentsViewModel.onReset();
         }
-        executeSideTaskLaunchCallback();
     }
 
     public int getRunningTaskViewId() {
@@ -3134,6 +3167,7 @@ public abstract class RecentsView<
      */
     public void onGestureAnimationStart(GroupedTaskInfo groupedTaskInfo) {
         Log.d(TAG, "onGestureAnimationStart - groupedTaskInfo: " + groupedTaskInfo);
+        mRecentsSessionGeneration++;
         setActiveGestureGroupedTaskInfo(groupedTaskInfo);
 
         // This needs to be called before the other states are set since it can create the task view
@@ -5169,16 +5203,19 @@ public abstract class RecentsView<
         int count = getChildCount();
         boolean showAsGrid = showAsGrid();
 
-        TaskView runningTask = mRunningTaskViewId == INVALID_PAGE || !mRunningTaskTileHidden
-                ? null : getRunningTaskView();
+        TaskView activeTask = getRunningTaskView();
+        int runningTaskIndex = activeTask == null ? INVALID_PAGE : indexOfChild(activeTask);
+        TaskView runningTask = mRunningTaskTileHidden ? activeTask : null;
         int midpoint = mOffsetMidpointIndexOverride == INVALID_PAGE
-                ? (runningTask == null ? INVALID_PAGE : indexOfChild(runningTask))
+                ? (mRunningTaskTileHidden ? runningTaskIndex : INVALID_PAGE)
                 : mOffsetMidpointIndexOverride;
         int modalMidpoint = getCurrentPage();
-        TaskView carouselHiddenMidpointTask = runningTask != null ? runningTask
-                : mUtils.getFirstTaskViewInCarousel(/*nonRunningTaskCarouselHidden=*/true,
-                        /*runningTaskView=*/null);
-        int carouselHiddenMidpoint = indexOfChild(carouselHiddenMidpointTask);
+        int carouselHiddenMidpoint = INVALID_PAGE;
+        if (mDesktopCarouselDetachProgress != 0f) {
+            carouselHiddenMidpoint = runningTask != null ? runningTaskIndex
+                    : indexOfChild(mUtils.getFirstTaskViewInCarousel(
+                            /*nonRunningTaskCarouselHidden=*/true, /*runningTaskView=*/null));
+        }
         boolean shouldCalculateOffsetForAllTasks = showAsGrid && mTaskModalness > 0;
         if (shouldCalculateOffsetForAllTasks) {
             modalMidpoint = indexOfChild(getSelectedTaskView());
@@ -5233,7 +5270,7 @@ public abstract class RecentsView<
                 gridOffsetSize = getHorizontalOffsetSize(i, modalMidpoint, modalOffset);
                 gridOffsetSize = Math.abs(gridOffsetSize) * (i <= modalMidpoint ? 1 : -1);
             }
-            if (child instanceof TaskView
+            if (mDesktopCarouselDetachProgress != 0f && child instanceof TaskView
                     && !mUtils.isVisibleInCarousel((TaskView) child,
                     runningTask, /*nonRunningTaskCarouselHidden=*/true)) {
                 // Increment carouselHiddenOffsetSize by maxOverscroll so it won't be on screen
@@ -5252,7 +5289,7 @@ public abstract class RecentsView<
                             ? mIsRtl ? gridOffsetSize : -gridOffsetSize
                             : i < modalMidpoint ? modalLeftOffsetSize : modalRightOffsetSize;
             boolean skipTranslationOffset =
-                    i == getRunningTaskIndex() && child instanceof DesktopTaskView;
+                    i == runningTaskIndex && child instanceof DesktopTaskView;
             float totalTranslationX = (skipTranslationOffset ? 0f : translation) + modalTranslation
                     + carouselHiddenOffsetSize;
             if (child instanceof TaskView taskView) {
@@ -5263,11 +5300,10 @@ public abstract class RecentsView<
             } else if (child instanceof AddDesktopButton addDesktopButton) {
                 addDesktopButton.setOffsetTranslationX(totalTranslationX);
             }
-            if (mEnableDrawingLiveTile && i == getRunningTaskIndex()) {
+            if (mEnableDrawingLiveTile && i == runningTaskIndex) {
                 runActionOnRemoteHandles(
                         remoteTargetHandle -> remoteTargetHandle.getTaskViewSimulator()
                                 .taskPrimaryTranslation.value = totalTranslationX);
-                redrawLiveTile();
             }
 
             if (showAsGrid && enableGridOnlyOverview() && child instanceof TaskView taskView) {
@@ -5279,7 +5315,9 @@ public abstract class RecentsView<
         }
         updateCurveProperties();
         doScrollScale();
-        if (mEnableOverlap && mEnableDrawingLiveTile && mRemoteTargetHandles != null) {
+        // Submit the live surface once, after both translation and style are up to date.
+        if (mEnableDrawingLiveTile && mRemoteTargetHandles != null
+                && (runningTaskIndex != INVALID_PAGE || mEnableOverlap)) {
             redrawLiveTile();
         }
     }
@@ -5294,14 +5332,10 @@ public abstract class RecentsView<
                 || mRecentsStyle.equals("ios") || mRecentsStyle.equals("oxygen"));
     }
 
-    private float getStackStyleOverlapFactor() {
-        if (!isCustomRecentsStyleActive()
-                || mFullscreenProgress >= STACK_STYLE_FULLSCREEN_PROGRESS) {
-            return 0f;
-        }
-        float stackProgress = Utilities.boundToRange(
-                1f - (mFullscreenProgress / STACK_STYLE_FULLSCREEN_PROGRESS), 0f, 1f);
-        return FAST_OUT_SLOW_IN.getInterpolation(stackProgress);
+    private float getRecentsStyleProgress() {
+        if (mFullscreenProgress >= STACK_STYLE_FULLSCREEN_PROGRESS) return 0f;
+        return FAST_OUT_SLOW_IN.getInterpolation(Utilities.boundToRange(
+                1f - mFullscreenProgress / STACK_STYLE_FULLSCREEN_PROGRESS, 0f, 1f));
     }
 
     /**
@@ -6269,8 +6303,18 @@ public abstract class RecentsView<
         Log.d(TAG, "setRecentsAnimationTargets "
                 + "- recentsAnimationController: " + recentsAnimationController
                 + ", recentsAnimationTargets: " + recentsAnimationTargets);
+        if (recentsAnimationController != null
+                && recentsAnimationController != mRecentsAnimationController) {
+            mRecentsSessionGeneration++;
+            // A newly bound controller is owned by the incoming swipe, not the old live tile.
+            setEnableDrawingLiveTile(false);
+        }
         mRecentsAnimationController = recentsAnimationController;
-        mSplitSelectStateController.setRecentsAnimationRunning(true);
+        mSplitSelectStateController.setRecentsAnimationRunning(recentsAnimationController != null);
+        if (recentsAnimationController == null) {
+            cleanupRemoteTargets();
+            return;
+        }
         if (recentsAnimationTargets == null || recentsAnimationTargets.apps.length == 0) {
             return;
         }
@@ -6966,16 +7010,14 @@ public abstract class RecentsView<
      * tasks to be dimmed while other elements in the recents view are left alone.
      */
     public void showForegroundScrim(boolean show) {
-        if (!show && mColorTint == 0) {
-            if (mTintingAnimator != null) {
-                mTintingAnimator.cancel();
-                mTintingAnimator = null;
-            }
-            return;
+        float target = show ? FOREGROUND_SCRIM_TINT : 0f;
+        if (mTintingAnimator != null && mTintingAnimator.isStarted()) {
+            if (mTintTarget == target) return;
+            mTintingAnimator.cancel();
         }
-
-        mTintingAnimator = ObjectAnimator.ofFloat(this, COLOR_TINT,
-                show ? FOREGROUND_SCRIM_TINT : 0f);
+        if (mColorTint == target) return;
+        mTintTarget = target;
+        mTintingAnimator = ObjectAnimator.ofFloat(this, COLOR_TINT, target);
         mTintingAnimator.setAutoCancel(true);
         mTintingAnimator.start();
     }
@@ -7124,20 +7166,24 @@ public abstract class RecentsView<
 
     private void doScrollScale() {
         if (!mEnableOverlap && !mTaskOutlineEnabled) return;
+        final boolean custom = isCustomRecentsStyleActive();
+        final float progress = getRecentsStyleProgress();
         for (int i = 0; i < getChildCount(); i++) {
             if (getChildAt(i) instanceof TaskView taskView) {
-                updateTaskRecentsStyle(taskView, i);
+                updateTaskRecentsStyle(taskView, i, custom, progress);
             }
         }
     }
 
     void updateTaskRecentsStyle(TaskView taskView) {
         if (mEnableOverlap || mTaskOutlineEnabled) {
-            updateTaskRecentsStyle(taskView, indexOfChild(taskView));
+            updateTaskRecentsStyle(taskView, indexOfChild(taskView),
+                    isCustomRecentsStyleActive(), getRecentsStyleProgress());
         }
     }
 
-    private void updateTaskRecentsStyle(TaskView taskView, int index) {
+    private void updateTaskRecentsStyle(TaskView taskView, int index, boolean custom,
+            float progress) {
         RecentsPagedOrientationHandler orientation = getPagedOrientationHandler();
         boolean hasScroll = isPageScrollsInitialized()
                 && index >= 0 && index < mPageScrolls.length;
@@ -7150,19 +7196,17 @@ public abstract class RecentsView<
             float edge = 0f;
             if (hasScroll && size > 0f && (!showAsGrid() || index == getCurrentPage())) {
                 edge = Math.max(0f, 1f - Math.abs(distance) / (size * 0.5f));
-                edge *= FAST_OUT_SLOW_IN.getInterpolation(Utilities.boundToRange(
-                        1f - mFullscreenProgress / STACK_STYLE_FULLSCREEN_PROGRESS, 0f, 1f));
+                edge *= progress;
             }
             taskView.setTaskOutline(edge, mTaskOutlineColor, mTaskOutlineWidthDp,
                     mTaskEdgeOutline);
         }
-        if (!isCustomRecentsStyleActive() && taskView.getRecentsScale() == 1f
+        if (!custom && taskView.getRecentsScale() == 1f
                 && taskView.getRecentsPrimaryTranslation() == 0f) {
             return;
         }
-        float progress = getStackStyleOverlapFactor();
         mTaskStyle.update(mRecentsStyle, distance, orientation.getPrimarySize(taskView),
-                mPageSpacing, hasScroll ? progress : 0f, mIsRtl);
+                mPageSpacing, custom && hasScroll ? progress : 0f, mIsRtl);
         taskView.setRecentsScale(mTaskStyle.scale);
         taskView.setRecentsTranslation(mTaskStyle.translation);
         taskView.setTranslationZ(mTaskStyle.elevation);

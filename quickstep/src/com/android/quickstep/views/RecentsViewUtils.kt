@@ -494,14 +494,15 @@ class RecentsViewUtils(private val recentsView: RecentsView<*, *>) : DesktopVisi
 
     /** Apply attachAlpha to all [TaskView] accordingly to different conditions. */
     fun applyAttachAlpha(nonRunningTaskCarouselHidden: Boolean) {
+        val runningTask = recentsView.runningTaskView
         taskViews.forEach { taskView ->
             taskView.attachAlpha =
-                if (taskView == recentsView.runningTaskView) {
+                if (taskView == runningTask) {
                     RUNNING_TASK_ATTACH_ALPHA.get(recentsView)
                 } else {
                     if (
                         taskView.isVisibleInCarousel(
-                            recentsView.runningTaskView,
+                            runningTask,
                             nonRunningTaskCarouselHidden,
                         )
                     )

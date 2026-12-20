@@ -92,7 +92,15 @@ public final class LauncherActivityInterface extends
         // of the animation, we should ensure recents is at the correct position for NORMAL state.
         // For example, when doing a long swipe to home, RecentsView may be scaled down. This is
         // relatively expensive, so do it on the next frame instead of critical path.
-        MAIN_EXECUTOR.getHandler().post(launcher.getStateManager()::reapplyState);
+        final RecentsView<?, ?> recentsView = launcher.getOverviewPanel();
+        final long generation = recentsView.getRecentsSessionGeneration();
+        MAIN_EXECUTOR.getHandler().post(() -> {
+            if (getCreatedContainer() == launcher
+                    && recentsView.getRecentsSessionGeneration() == generation
+                    && launcher.isInState(NORMAL)) {
+                launcher.getStateManager().reapplyState();
+            }
+        });
 
         launcher.getRootView().setForceHideBackArrow(false);
         notifyRecentsOfOrientation();

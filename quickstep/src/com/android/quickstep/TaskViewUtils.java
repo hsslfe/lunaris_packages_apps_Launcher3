@@ -270,8 +270,6 @@ public final class TaskViewUtils {
             remoteTargetHandle.getTransformParams().setSyncTransactionApplier(applier);
         }
 
-        RemoteTargetHandle[] topMostSimulators = null;
-
         // TVSs already initialized from the running task, no need to re-init
         if (!taskView.isRunningTask()) {
             initTaskViewSimulatorsForRemoteTargetHandles(
@@ -289,11 +287,12 @@ public final class TaskViewUtils {
                 out.setFloat(tvsLocal.recentsViewScroll, AnimatedFloat.VALUE, 0,
                         TOUCH_RESPONSE);
             }
+        }
 
+        if (remoteTargetHandles.length > 0) {
             out.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationStart(Animator animation) {
-                    super.onAnimationStart(animation);
                     final SurfaceTransaction showTransaction = new SurfaceTransaction();
                     for (int i = targets.apps.length - 1; i >= 0; --i) {
                         showTransaction.getTransaction().show(targets.apps[i].leash);
@@ -303,13 +302,14 @@ public final class TaskViewUtils {
                     if (enableGridOnlyOverview()) {
                         taskView.getThumbnailBounds(TEMP_THUMBNAIL_BOUNDS, /*relativeToDragLayer=*/
                                 true);
-                        getTaskDimension(container.getDeviceProfile(),
-                                TEMP_TASK_DIMENSION);
+                        getTaskDimension(container.getDeviceProfile(), TEMP_TASK_DIMENSION);
                         TEMP_FULLSCREEN_BOUNDS.set(0, 0, (int) TEMP_TASK_DIMENSION.x,
                                 (int) TEMP_TASK_DIMENSION.y);
                         Utilities.getPivotsForScalingRectToRect(TEMP_THUMBNAIL_BOUNDS,
                                 TEMP_FULLSCREEN_BOUNDS, TEMP_PIVOT);
-                        tvsLocal.setPivotOverride(TEMP_PIVOT);
+                        for (RemoteTargetHandle handle : remoteTargetHandles) {
+                            handle.getTaskViewSimulator().setPivotOverride(TEMP_PIVOT);
+                        }
                     }
                 }
             });
@@ -319,6 +319,8 @@ public final class TaskViewUtils {
                 }
             });
             if (navBarTarget != null) {
+                // All handles share one navigation leash. The last handle supplies its final pose.
+                RemoteTargetHandle navHandle = remoteTargetHandles[remoteTargetHandles.length - 1];
                 final Rect cropRect = new Rect();
                 out.addOnFrameListener(new MultiValueUpdateListener() {
                     FloatProp mNavFadeOut = new FloatProp(1f, 0f, clampToDuration(
@@ -334,39 +336,31 @@ public final class TaskViewUtils {
 
                     @Override
                     public void onUpdate(float percent, boolean initOnly) {
-
-
-                        // TODO Do we need to operate over multiple TVSs for the navbar leash?
-                        for (RemoteTargetHandle handle : remoteTargetHandles) {
-                            SurfaceTransaction transaction = new SurfaceTransaction();
-                            SurfaceProperties navBuilder =
-                                    transaction.forSurface(navBarTarget.leash);
-
-                            if (mNavFadeIn.value > mNavFadeIn.getStartValue()) {
-                                TaskViewSimulator taskViewSimulator = handle.getTaskViewSimulator();
-                                taskViewSimulator.getCurrentCropRect().round(cropRect);
-                                navBuilder.setMatrix(taskViewSimulator.getCurrentMatrix())
-                                        .setWindowCrop(cropRect)
-                                        .setAlpha(mNavFadeIn.value);
-                            } else {
-                                navBuilder.setAlpha(mNavFadeOut.value);
-                            }
-                            handle.getTransformParams().applySurfaceParams(transaction);
+                        SurfaceTransaction transaction = new SurfaceTransaction();
+                        SurfaceProperties navBuilder = transaction.forSurface(navBarTarget.leash);
+                        if (mNavFadeIn.value > mNavFadeIn.getStartValue()) {
+                            TaskViewSimulator simulator = navHandle.getTaskViewSimulator();
+                            simulator.getCurrentCropRect().round(cropRect);
+                            navBuilder.setMatrix(simulator.getCurrentMatrix())
+                                    .setWindowCrop(cropRect)
+                                    .setAlpha(mNavFadeIn.value);
+                        } else {
+                            navBuilder.setAlpha(mNavFadeOut.value);
                         }
+                        navHandle.getTransformParams().applySurfaceParams(transaction);
                     }
                 });
             }
-            topMostSimulators = remoteTargetHandles;
         }
 
         int taskIndex = recentsView.indexOfChild(taskView);
         boolean parallaxCenterAndAdjacentTask =
                 !dp.getDeviceProperties().isTablet() && taskIndex != recentsView.getCurrentPage();
-        if (!skipViewChanges && parallaxCenterAndAdjacentTask && topMostSimulators != null
-                && topMostSimulators.length > 0) {
+        if (!skipViewChanges && parallaxCenterAndAdjacentTask
+                && remoteTargetHandles.length > 0) {
             out.addFloat(taskView, VIEW_ALPHA, 1, 0, clampToProgress(LINEAR, 0.2f, 0.4f));
 
-            RemoteTargetHandle[] simulatorCopies = topMostSimulators;
+            RemoteTargetHandle[] simulatorCopies = remoteTargetHandles;
             for (RemoteTargetHandle handle : simulatorCopies) {
                 handle.getTaskViewSimulator().apply(handle.getTransformParams());
             }
@@ -413,23 +407,23 @@ public final class TaskViewUtils {
                 float translationY = ttv.getTranslationY();
                 float translationX = ttv.getTranslationX();
                 float fullScreenScale =
-                        topMostSimulators[i].getTaskViewSimulator().getFullScreenScale();
+                        simulatorCopies[i].getTaskViewSimulator().getFullScreenScale();
                 out.addFloat(ttv, VIEW_TRANSLATE_Y, translationY,
                         translationY / fullScreenScale, TOUCH_RESPONSE);
                 out.addFloat(ttv, VIEW_TRANSLATE_X, translationX,
                          translationX / fullScreenScale, TOUCH_RESPONSE);
             }
 
-            Matrix[] k0i = new Matrix[matrixSize];
+            Matrix inverseStart = new Matrix();
             for (int i = 0; i < matrixSize; i++) {
-                k0i[i] = new Matrix();
-                simulatorCopies[i].getTaskViewSimulator().getCurrentMatrix().invert(k0i[i]);
+                inverseStart.reset();
+                simulatorCopies[i].getTaskViewSimulator().getCurrentMatrix().invert(inverseStart);
+                mt[i].postConcat(inverseStart);
             }
             Matrix animationMatrix = new Matrix();
             out.addOnFrameCallback(() -> {
                 for (int i = 0; i < matrixSize; i++) {
                     animationMatrix.set(mt[i]);
-                    animationMatrix.postConcat(k0i[i]);
                     animationMatrix.postConcat(simulatorCopies[i]
                             .getTaskViewSimulator().getCurrentMatrix());
                     animationMatrix.postConcat(mti[i]);
@@ -754,7 +748,10 @@ public final class TaskViewUtils {
             };
         }
         pa.add(launcherAnim);
-        if (recentsView.getRunningTaskIndex() != -1) {
+        // A running phone task reuses the handles already driven by the window animator.
+        // Other cards still need the separate live tile to follow the launcher animation.
+        if (recentsView.getRunningTaskIndex() != -1
+                && (!taskView.isRunningTask() || taskView instanceof DesktopTaskView)) {
             pa.addOnFrameCallback(recentsView::redrawLiveTile);
         }
         anim.play(pa.buildAnim());

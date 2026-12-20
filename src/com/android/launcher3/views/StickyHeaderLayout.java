@@ -145,6 +145,12 @@ public class StickyHeaderLayout extends LinearLayout implements
         }
     }
 
+    @Override
+    protected void onDetachedFromWindow() {
+        if (mOffsetAnimator != null) mOffsetAnimator.end();
+        super.onDetachedFromWindow();
+    }
+
     /** Resets any previous view translation. */
     public void reset(boolean animate) {
         if (mOffsetAnimator != null) {
@@ -157,6 +163,10 @@ public class StickyHeaderLayout extends LinearLayout implements
             updateHeaderScroll();
         } else {
             float startValue = mLastScroll - getCurrentScroll();
+            if (startValue == 0f) {
+                updateHeaderScroll();
+                return;
+            }
             mOffsetAnimator = ObjectAnimator.ofFloat(this, SCROLL_OFFSET, startValue, 0);
             mOffsetAnimator.addListener(forEndCallback(() -> mOffsetAnimator = null));
             mOffsetAnimator.start();
