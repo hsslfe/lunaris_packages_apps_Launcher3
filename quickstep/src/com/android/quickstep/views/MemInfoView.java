@@ -24,44 +24,35 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.os.Debug;
-import android.os.Handler;
+import android.graphics.Color;
 import android.graphics.Rect;
+import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.FrameLayout.LayoutParams;
 import android.widget.TextView;
-
-import com.android.internal.util.MemInfoReader;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.util.DisplayController;
-import com.android.launcher3.util.MultiValueAlpha;
 import com.android.launcher3.util.NavigationMode;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
-import java.lang.Runnable;
-import java.lang.ref.WeakReference;
-import java.math.BigDecimal;
-import java.util.List;
 import java.util.Locale;
 
 public class MemInfoView extends TextView implements Insettable {
 
-    private static final int UNIT_CONVERT_THRESHOLD = 1024; /* MiB */
-    private static final BigDecimal GB2MB = new BigDecimal(1024);
-
     private static final int ALPHA_STATE_CTRL = 0;
     public static final int ALPHA_FS_PROGRESS = 1;
+    static final int ALPHA_CONTENT = 2;
+    private static final long REFRESH_INTERVAL_MS = 3000L;
 
     private static final String TAG = "MemInfoView";
 
@@ -81,30 +72,22 @@ public class MemInfoView extends TextView implements Insettable {
     private final Rect mInsets = new Rect();
 
     private DeviceProfile mDp;
-    private MultiValueAlpha mAlpha;
-    private ActivityManager mActivityManager;
+    private final float[] mAlpha = {0f, 1f, 1f};
+    private final int mLabelColor;
+    private final ActivityManager mActivityManager;
 
-    private Handler mHandler;
-
+    // Only the main thread starts, replaces or reschedules a visible session.
+    private MemoryWorker mWorker;
     private String mMemInfoText;
 
-    private ActivityManager.MemoryInfo memInfo;
-    private MemInfoReader mMemInfoReader;
-
-    private Context mContext;
-
-    String mTotalResult;
+    private final Context mContext;
 
     public MemInfoView(Context context, AttributeSet attrs) {
         super(context, attrs);
 
         mContext = context;
-        mAlpha = new MultiValueAlpha(this, 2);
-        mAlpha.setUpdateVisibility(true);
+        mLabelColor = getCurrentTextColor();
         mActivityManager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-        memInfo = new ActivityManager.MemoryInfo();
-        mMemInfoReader = new MemInfoReader();
-        mTotalResult = formatTotalMemory();
 
         mMemInfoText = context.getResources().getString(R.string.meminfo_text);
         setListener(context);
@@ -118,11 +101,17 @@ public class MemInfoView extends TextView implements Insettable {
         }
 
         super.setVisibility(visibility);
+        if (visibility != VISIBLE) stopMemoryMonitoring();
+    }
 
-        if (visibility == VISIBLE) {
-            startMemoryMonitoring();
-        } else {
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        if (!isVisible || getVisibility() != VISIBLE) {
             stopMemoryMonitoring();
+        } else if (mWorker == null) {
+            mWorker = new MemoryWorker();
+            MODEL_EXECUTOR.getHandler().post(mWorker);
         }
     }
 
@@ -149,11 +138,25 @@ public class MemInfoView extends TextView implements Insettable {
     }
 
     public void setAlpha(int alphaType, float alpha) {
-        mAlpha.get(alphaType).setValue(alpha);
+        mAlpha[alphaType] = alpha;
+        float opacity = mAlpha[ALPHA_STATE_CTRL] * mAlpha[ALPHA_FS_PROGRESS]
+                * mAlpha[ALPHA_CONTENT];
+        // Keep the glyphs at the requested opacity even on the first visible frame,
+        // including when TextView rebuilds its layout for a new memory sample.
+        int alphaByte = Math.round(Color.alpha(mLabelColor) * Math.max(0f, Math.min(1f, opacity)));
+        int color = (mLabelColor & 0x00ffffff) | (alphaByte << 24);
+        if (getCurrentTextColor() != color) {
+            setTextColor(color);
+        }
+        if (alphaByte == 0) {
+            if (getVisibility() == VISIBLE) setVisibility(INVISIBLE);
+        } else if (getVisibility() != VISIBLE) {
+            setVisibility(VISIBLE);
+        }
     }
 
     public float getAlpha(int alphaType) {
-        return mAlpha.get(alphaType).getValue();
+        return mAlpha[alphaType];
     }
 
     public void updateVerticalMargin(NavigationMode mode) {
@@ -169,8 +172,7 @@ public class MemInfoView extends TextView implements Insettable {
         setLayoutParams(lp);
     }
 
-    private String formatTotalMemory() {
-        mActivityManager.getMemoryInfo(memInfo);
+    private String formatTotalMemory(ActivityManager.MemoryInfo memInfo) {
         double totalMemoryGB = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0);
         int roundedMemoryGB = roundToNearestKnownRamSize(totalMemoryGB);
         return roundedMemoryGB + " GB";
@@ -186,9 +188,6 @@ public class MemInfoView extends TextView implements Insettable {
     }
 
     private long getZramSize() {
-        if (!LauncherPrefs.RECENTS_MEMINFO_ZRAM.get(getContext()))
-            return 0;
-
         long zramSize = 0;
 
         try (BufferedReader reader = new BufferedReader(new FileReader("/sys/block/zram0/disksize"))) {
@@ -226,79 +225,44 @@ public class MemInfoView extends TextView implements Insettable {
         });
     }
 
-    private long getTotalBackgroundMemory() {
-        long totalBackgroundMemory = 0;
-        List<ActivityManager.RunningAppProcessInfo> runningProcesses = mActivityManager.getRunningAppProcesses();
-        if (runningProcesses != null) {
-            int[] pids = new int[runningProcesses.size()];
-            for (int i = 0; i < runningProcesses.size(); i++) {
-                pids[i] = runningProcesses.get(i).pid;
-            }
-            Debug.MemoryInfo[] memoryInfos = mActivityManager.getProcessMemoryInfo(pids);
-            for (int i = 0; i < memoryInfos.length; i++) {
-                ActivityManager.RunningAppProcessInfo info = runningProcesses.get(i);
-                if (info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_BACKGROUND) {
-                    long memorySize = memoryInfos[i].getTotalPss() * 1024L;
-                    totalBackgroundMemory += memorySize;
-                }
-            }
-        }
-        return totalBackgroundMemory;
-    }
-
-    private void startMemoryMonitoring() {
-        if (mHandler == null) {
-            mHandler = MODEL_EXECUTOR.getHandler();
-            mHandler.post(mWorker);
-        }
-    }
-
     private void stopMemoryMonitoring() {
-        if (mHandler != null) {
-            mHandler.removeCallbacks(mWorker);
-            mHandler = null;
-        }
+        if (mWorker == null) return;
+        MODEL_EXECUTOR.getHandler().removeCallbacks(mWorker);
+        mWorker = null;
     }
 
-    private static class MemoryWorker implements Runnable {
-        private final WeakReference<MemInfoView> viewRef;
-
-        MemoryWorker(MemInfoView view) {
-            viewRef = new WeakReference<>(view);
-        }
+    private final class MemoryWorker implements Runnable {
+        private final ActivityManager.MemoryInfo mInfo = new ActivityManager.MemoryInfo();
+        private long mZramSize;
 
         @Override
         public void run() {
-            MemInfoView view = viewRef.get();
-            if (view == null || view.mHandler == null) {
-                return;
+            mActivityManager.getMemoryInfo(mInfo);
+            boolean showZram = LauncherPrefs.RECENTS_MEMINFO_ZRAM.get(mContext);
+            if (showZram && mZramSize == 0) {
+                mZramSize = getZramSize();
             }
-
-            view.mMemInfoReader.readMemInfo();
-            long freeMemory = view.mMemInfoReader.getFreeSize() +
-                              view.mMemInfoReader.getCachedSize() +
-                              view.getTotalBackgroundMemory();
-            long zramSize = view.getZramSize();
-
-            String availResult = Formatter.formatShortFileSize(view.mContext, freeMemory);
+            long zramSize = showZram ? mZramSize : 0;
+            String totalResult = formatTotalMemory(mInfo);
+            String availResult = Formatter.formatShortFileSize(mContext, mInfo.availMem);
             String text;
             if (zramSize > 0) {
-                String zramResult = Formatter.formatShortFileSize(view.mContext, zramSize);
-                text = String.format(Locale.getDefault(), view.mMemInfoText, availResult, view.mTotalResult + " + " + zramResult);
+                String zramResult = Formatter.formatShortFileSize(mContext, zramSize);
+                text = String.format(Locale.getDefault(), mMemInfoText, availResult,
+                        totalResult + " + " + zramResult);
             } else {
-                text = String.format(Locale.getDefault(), view.mMemInfoText, availResult, view.mTotalResult);
+                text = String.format(Locale.getDefault(), mMemInfoText, availResult, totalResult);
             }
 
-            MAIN_EXECUTOR.getHandler().post(() -> view.setText(text));
-
-            if (view.mHandler != null) {
-                view.mHandler.removeCallbacks(this);
-                view.mHandler.postDelayed(this, 3000);
-            }
+            MAIN_EXECUTOR.execute(() -> {
+                if (mWorker != this) return;
+                if (!TextUtils.equals(getText(), text)) {
+                    setText(text);
+                }
+                MODEL_EXECUTOR.getHandler().postDelayed(this, REFRESH_INTERVAL_MS);
+            });
         }
     }
-
-    private final MemoryWorker mWorker = new MemoryWorker(this);
 
     @Override
     protected void onDetachedFromWindow() {

@@ -315,13 +315,21 @@ class RecentsViewStateController(private val launcher: QuickstepLauncher) :
                 LINEAR,
             )
         }
+        // RecentsView already supplies the content fade. On Home entry the state
+        // channel only gates visibility, so a second animation cannot restart it.
+        val from = launcher.stateManager.state
+        val enteringFromHome =
+            state == LauncherState.OVERVIEW &&
+                (from == LauncherState.NORMAL ||
+                    from == LauncherState.HINT_STATE ||
+                    from == LauncherState.HINT_STATE_TWO_BUTTON)
         val memInfoAlpha =
             if (state.areElementsVisible(launcherUiState, LauncherState.MEMINFO)) 1f else 0f
         propertySetter.setFloat(
             launcher.memInfoView,
             MemInfoView.STATE_CTRL_ALPHA,
             memInfoAlpha,
-            config.getInterpolator(ANIM_OVERVIEW_ACTIONS_FADE, LINEAR),
+            if (state == LauncherState.NORMAL || enteringFromHome) INSTANT else LINEAR,
         )
     }
 
