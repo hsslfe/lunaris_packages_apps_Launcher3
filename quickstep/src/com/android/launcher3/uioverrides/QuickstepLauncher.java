@@ -91,6 +91,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.app.ActivityOptions;
 import android.app.AppGlobals;
+import android.app.StatusBarManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -128,8 +129,6 @@ import androidx.annotation.BinderThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.launcher3.AbstractFloatingView;
@@ -172,7 +171,6 @@ import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StateManager.AtomicAnimationFactory;
 import com.android.launcher3.statemanager.StateManager.StateHandler;
-import com.android.launcher3.statemanager.StateManager.StateListener;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarManager;
 import com.android.launcher3.taskbar.TaskbarUiState;
@@ -181,6 +179,8 @@ import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.bubbles.BubbleBarController;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.uioverrides.states.BackgroundAppState;
+import com.android.launcher3.uioverrides.states.OverviewState;
 import com.android.launcher3.uioverrides.states.QuickstepAtomicAnimationFactory;
 import com.android.launcher3.uioverrides.touchcontrollers.NavBarToHomeTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.NoButtonNavbarToOverviewTouchController;
@@ -358,21 +358,28 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 }
             };
 
-    private StateListener noStatusBarStateListener = new StateManager.StateListener<LauncherState>() {
-        @Override
-        public void onStateTransitionStart(LauncherState toState) {
-            if (toState == OVERVIEW) {
-                getWindow().getDecorView().getWindowInsetsController().show(WindowInsetsCompat.Type.statusBars());
-            }
+    public boolean shouldShowStatusBar(LauncherState state) {
+        // Every swipe from an app prepares BACKGROUND_APP, even a fling home.
+        // Leave the app's bar alone until setEndTarget selects Home or Overview.
+        if (state instanceof BackgroundAppState) {
+            return true;
         }
+        boolean inRecents = state instanceof OverviewState;
+        return (inRecents ? LauncherPrefs.RECENTS_SHOW_STATUS_BAR
+                : LauncherPrefs.SHOW_STATUS_BAR).get(this);
+    }
 
-        @Override
-        public void onStateTransitionComplete(LauncherState finalState) {
-            if (finalState != OVERVIEW) {
-                getWindow().getDecorView().getWindowInsetsController().hide(WindowInsetsCompat.Type.statusBars());
-            }
+    public void updateStatusBarVisibility(LauncherState state) {
+        // A live task still consumes status bar insets during the remote animation.
+        // Hide the contents on our window so the task keeps its normal layout.
+        View decor = getWindow().getDecorView();
+        int current = decor.getSystemUiVisibility();
+        int mask = StatusBarManager.DISABLE_LAUNCHER_STATUS_BAR;
+        int updated = shouldShowStatusBar(state) ? current & ~mask : current | mask;
+        if (current != updated) {
+            decor.setSystemUiVisibility(updated);
         }
-    };
+    }
 
     private void setupBlurState() {
         ListenableRef<Boolean> blurState = WindowBlurState.getInstance(this);
@@ -789,9 +796,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                     .removeOnSystemUiStateChangeListener(mSystemUiStateChangeListener);
             mDepthController.dispose();
         }
-        if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
-            getStateManager().removeStateListener(noStatusBarStateListener);
-        }
         mAppTransitionManager = null;
         mIsPredictiveBackToHomeInProgress = false;
 
@@ -838,11 +842,13 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             mUnlockAnimationController.cancel();
         }
         super.onStateSetStart(state);
+        updateStatusBarVisibility(state);
     }
 
     @Override
     public void onStateSetEnd(LauncherState state) {
         super.onStateSetEnd(state);
+        updateStatusBarVisibility(getStateManager().getState());
         handlePendingActivityRequest();
 
         switch (state.ordinal) {
@@ -972,9 +978,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mViewCapture = ViewCaptureFactory.getInstance(this).startCapture(getWindow());
         getWindow().addPrivateFlags(PRIVATE_FLAG_OPTIMIZE_MEASURE);
         QuickstepOnboardingPrefs.setup(this);
-        if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
-            getStateManager().addStateListener(noStatusBarStateListener);
-        }
+        updateStatusBarVisibility(getStateManager().getState());
         View.setTraceLayoutSteps(TRACE_LAYOUTS);
         View.setTracedRequestLayoutClassClass(TRACE_RELAYOUT_CLASS);
         OverviewComponentObserver.INSTANCE.get(this)

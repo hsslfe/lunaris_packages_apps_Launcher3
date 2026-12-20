@@ -121,6 +121,12 @@ public final class LauncherActivityInterface extends
         notifyRecentsOfOrientation();
         DefaultAnimationFactory factory = new DefaultAnimationFactory(callback) {
             @Override
+            public void setEndTarget(GestureEndTarget endTarget) {
+                super.setEndTarget(endTarget);
+                mActivity.updateStatusBarVisibility(stateFromGestureEndTarget(endTarget));
+            }
+
+            @Override
             protected void createBackgroundToOverviewAnim(QuickstepLauncher activity,
                     PendingAnimation pa) {
                 super.createBackgroundToOverviewAnim(activity, pa);
