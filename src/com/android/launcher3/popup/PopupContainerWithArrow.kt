@@ -401,6 +401,13 @@ private constructor(
             }
 
             override fun onPreDragStart(dragObject: DragObject) {
+                // DragLayer draws the drag preview last at equal Z. Keep the menu above
+                // it while the original long-press placement is in use.
+                val previewZ = dragObject.dragView.z
+                if (z <= previewZ) {
+                    translationZ = previewZ - elevation + 1f
+                    mArrow.translationZ = translationZ
+                }
                 if (!updateIconUi) {
                     return
                 }
