@@ -40,7 +40,7 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
-            <Button
+            <com.android.quickstep.views.OverviewActionTextButton
                 android:id="@+id/action_clear_all"
                 style="@style/OverviewActionButton"
                 android:layout_width="150dp"

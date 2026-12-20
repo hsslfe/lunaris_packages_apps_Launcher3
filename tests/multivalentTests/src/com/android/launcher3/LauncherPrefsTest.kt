@@ -52,6 +52,71 @@ class LauncherPrefsTest {
     private val launcherPrefs by lazy { LauncherPrefs.get(context) }
 
     @Test
+    fun recentsCardWidth_keepsActiveStyleAndLeavesButtonsIndependent() {
+        val storage = context.getSharedPreferences("recents_card_width_test", Context.MODE_PRIVATE)
+        val prefs = object : LauncherPrefs(context) {
+            override fun getSharedPrefs(item: Item): SharedPreferences = storage
+        }
+        val oldWidth = "pref_recents_task_edge_outline_width"
+        try {
+            for (faded in listOf(false, true)) {
+                storage.edit().clear().putInt(oldWidth, 6).commit()
+                prefs.putSync(
+                    LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.to(4),
+                    LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.to(faded),
+                    LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH.to(3),
+                )
+                val width = prefs.get(LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH)
+                assertThat(width).isEqualTo(if (faded) 6 else 4)
+                assertThat(storage.contains(oldWidth)).isFalse()
+
+                prefs.putSync(
+                    LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.to(5),
+                    LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.to(!faded),
+                )
+                prefs.migrateRecentsCardWidth()
+                assertThat(prefs.get(LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH)).isEqualTo(5)
+                assertThat(prefs.get(LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH)).isEqualTo(3)
+            }
+        } finally {
+            storage.edit().clear().commit()
+        }
+    }
+
+    @Test
+    fun recentsButtonOutline_inheritsCardStyleOnlyOnce() {
+        val name = "launcher_prefs_outline_test"
+        val storage = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        storage.edit().clear().commit()
+        val prefs = object : LauncherPrefs(context) {
+            override fun getSharedPrefs(item: Item): SharedPreferences = storage
+        }
+        try {
+            with(prefs) {
+                putSync(
+                    LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.to(4),
+                    LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.to(0x80123456.toInt()),
+                )
+                assertThat(get(LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH)).isEqualTo(4)
+                assertThat(get(LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR))
+                    .isEqualTo(0x80123456.toInt())
+
+                putSync(
+                    LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.to(-1),
+                    LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH.to(3),
+                )
+                migrateRecentsButtonOutline()
+                assertThat(get(LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR))
+                    .isEqualTo(0x80123456.toInt())
+                assertThat(get(LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH)).isEqualTo(3)
+                assertThat(get(LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH)).isEqualTo(4)
+            }
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
     fun has_keyMissingFromLauncherPrefs_returnsFalse() {
         assertThat(launcherPrefs.has(TEST_BOOLEAN_ITEM)).isFalse()
     }

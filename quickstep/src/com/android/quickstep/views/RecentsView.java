@@ -1279,6 +1279,11 @@ public abstract class RecentsView<
                     resetTaskVisuals();
                     updatePageOffsets();
                     requestLayout();
+                } else if (LauncherPrefs.RECENTS_TASK_OUTLINE.getSharedPrefKey().equals(key)
+                        || LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.getSharedPrefKey().equals(key)
+                        || LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.getSharedPrefKey().equals(key)
+                        || LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.getSharedPrefKey().equals(key)) {
+                    updateTaskOutlinePreferences();
                 } else if (LauncherPrefs.RECENTS_TASK_CORNER_RADIUS.getSharedPrefKey()
                         .equals(key)) {
                     for (TaskView taskView : getTaskViews()) {
@@ -1321,6 +1326,26 @@ public abstract class RecentsView<
         return true;
     }
 
+    private boolean mTaskOutlineEnabled;
+    private boolean mTaskEdgeOutline;
+    private int mTaskOutlineColor;
+    private int mTaskOutlineWidthDp;
+
+    private void updateTaskOutlinePreferences() {
+        mTaskEdgeOutline = LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.get(getContext());
+        mTaskOutlineEnabled = mTaskEdgeOutline
+                || LauncherPrefs.RECENTS_TASK_OUTLINE.get(getContext());
+        mTaskOutlineColor = LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.get(getContext());
+        mTaskOutlineWidthDp = LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.get(getContext());
+        if (mTaskOutlineEnabled) {
+            doScrollScale();
+        } else {
+            for (TaskView task : getTaskViews()) {
+                task.setTaskOutline(0f, mTaskOutlineColor, mTaskOutlineWidthDp, false);
+            }
+        }
+    }
+
     private String mRecentsStyle = "default";
     private final RecentsStyle mTaskStyle = new RecentsStyle();
 
@@ -1333,6 +1358,7 @@ public abstract class RecentsView<
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         updateOverlapState();
+        updateTaskOutlinePreferences();
         updateTaskStackListenerState();
         mModel.getThumbnailCache().getHighResLoadingState().addCallback(this);
         TaskStackChangeListeners.getInstance().registerTaskStackListener(mTaskStackListener);
@@ -1819,6 +1845,7 @@ public abstract class RecentsView<
     @Override
     protected void onPageEndTransition() {
         super.onPageEndTransition();
+        if (mTaskOutlineEnabled && showAsGrid()) doScrollScale();
         ActiveGestureProtoLogProxy.logOnPageEndTransition(getNextPage());
         if (!mContainer.getDeviceProfile().getDeviceProperties().isTablet()) {
             mActionsView.updateDisabledFlags(OverviewActionsView.DISABLED_SCROLLING, false);
@@ -2418,6 +2445,8 @@ public abstract class RecentsView<
             if (fullscreenProgress == 0f) {
                 loadVisibleTaskData(TaskView.FLAG_UPDATE_ALL);
             }
+        } else if (mTaskOutlineEnabled) {
+            doScrollScale();
         }
     }
 
@@ -7094,9 +7123,7 @@ public abstract class RecentsView<
     }
 
     private void doScrollScale() {
-        if (!mEnableOverlap) {
-            return;
-        }
+        if (!mEnableOverlap && !mTaskOutlineEnabled) return;
         for (int i = 0; i < getChildCount(); i++) {
             if (getChildAt(i) instanceof TaskView taskView) {
                 updateTaskRecentsStyle(taskView, i);
@@ -7105,24 +7132,35 @@ public abstract class RecentsView<
     }
 
     void updateTaskRecentsStyle(TaskView taskView) {
-        if (mEnableOverlap) {
+        if (mEnableOverlap || mTaskOutlineEnabled) {
             updateTaskRecentsStyle(taskView, indexOfChild(taskView));
         }
     }
 
     private void updateTaskRecentsStyle(TaskView taskView, int index) {
-        if (!isCustomRecentsStyleActive() && taskView.getRecentsScale() == 1f
-                && taskView.getRecentsPrimaryTranslation() == 0f) {
-            return;
-        }
         RecentsPagedOrientationHandler orientation = getPagedOrientationHandler();
-        float progress = getStackStyleOverlapFactor();
         boolean hasScroll = isPageScrollsInitialized()
                 && index >= 0 && index < mPageScrolls.length;
         float distance = hasScroll
                 ? mPageScrolls[index] - orientation.getPrimaryScroll(this)
                         + taskView.getPrimaryDismissTranslationProperty().get(taskView)
                 : 0f;
+        if (mTaskOutlineEnabled) {
+            float size = orientation.getPrimarySize(taskView);
+            float edge = 0f;
+            if (hasScroll && size > 0f && (!showAsGrid() || index == getCurrentPage())) {
+                edge = Math.max(0f, 1f - Math.abs(distance) / (size * 0.5f));
+                edge *= FAST_OUT_SLOW_IN.getInterpolation(Utilities.boundToRange(
+                        1f - mFullscreenProgress / STACK_STYLE_FULLSCREEN_PROGRESS, 0f, 1f));
+            }
+            taskView.setTaskOutline(edge, mTaskOutlineColor, mTaskOutlineWidthDp,
+                    mTaskEdgeOutline);
+        }
+        if (!isCustomRecentsStyleActive() && taskView.getRecentsScale() == 1f
+                && taskView.getRecentsPrimaryTranslation() == 0f) {
+            return;
+        }
+        float progress = getStackStyleOverlapFactor();
         mTaskStyle.update(mRecentsStyle, distance, orientation.getPrimarySize(taskView),
                 mPageSpacing, hasScroll ? progress : 0f, mIsRtl);
         taskView.setRecentsScale(mTaskStyle.scale);
