@@ -345,18 +345,17 @@ public class InvariantDeviceProfile {
                     IconDatabase.KEY_ICON_PACK.equals(key) ||
                     ThemeManager.PREF_RESHAPE_PACK_ICONS.getSharedPrefKey().equals(key) ||
                     LauncherPrefs.HOTSEAT_SEARCH_SPACING.getSharedPrefKey().equals(key) ||
-                    LauncherPrefs.HOTSEAT_TOP_SPACING.getSharedPrefKey().equals(key) ||
-                    LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT.getSharedPrefKey().equals(key)) {
+                    LauncherPrefs.HOTSEAT_TOP_SPACING.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             }
         };
         prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 LauncherPrefs.HOTSEAT_SEARCH_SPACING, LauncherPrefs.HOTSEAT_TOP_SPACING,
-                LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT, ThemeManager.PREF_RESHAPE_PACK_ICONS);
+                ThemeManager.PREF_RESHAPE_PACK_ICONS);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 LauncherPrefs.HOTSEAT_SEARCH_SPACING, LauncherPrefs.HOTSEAT_TOP_SPACING,
-                LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT, ThemeManager.PREF_RESHAPE_PACK_ICONS));
+                ThemeManager.PREF_RESHAPE_PACK_ICONS));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -1713,13 +1712,9 @@ public class InvariantDeviceProfile {
                     R.styleable.ProfileDisplayOption_horizontalMarginTwoPanelPortrait,
                     horizontalMargin[INDEX_DEFAULT]);
         
-           boolean useDefaultHotseatBottomSpace = LauncherPrefs.get(context)
-                    .get(LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT);
             hotseatBarBottomSpace[INDEX_DEFAULT] = a.getFloat(
                     R.styleable.ProfileDisplayOption_hotseatBarBottomSpace,
-                    res.getFloat(useDefaultHotseatBottomSpace
-                            ? R.dimen.hotseat_bar_bottom_space_default
-                            : R.dimen.hotseat_bar_bottom_space_small));
+                    res.getFloat(R.dimen.hotseat_bar_bottom_space_default));
             hotseatBarBottomSpace[INDEX_LANDSCAPE] = a.getFloat(
                     R.styleable.ProfileDisplayOption_hotseatBarBottomSpaceLandscape,
                     hotseatBarBottomSpace[INDEX_DEFAULT]);

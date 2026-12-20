@@ -139,7 +139,6 @@ public class SettingsHomescreen extends ComposeSettingsActivity
                 LauncherPrefs.SHOW_QUICKSPACE_WEATHER_PROVIDER.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.SHOW_QUICKSPACE_WEATHER_TEXT.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.AUTO_HIDE_DOTS.getSharedPrefKey().equals(key) ||
-                LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.DOCK_CUSTOM_ICON_COUNT.getSharedPrefKey().equals(key) ||
                 LauncherPrefs.DOCK_ICON_COUNT.getSharedPrefKey().equals(key)) {
             LauncherAppState.INSTANCE.executeIfCreated(app -> app.setNeedsRestart());

@@ -149,7 +149,6 @@ private class DockSample(context: Context) : View(context), OnColorHintListener 
     private var showDock = false
     private var shape = ""
     private var radius = 0f
-    private var standardSpacing = true
 
     // Navigation Pulse's radial backdrop and Monet rim. Only the sample inside is customized.
     private val backdrop = GradientDrawable().apply {
@@ -196,7 +195,6 @@ private class DockSample(context: Context) : View(context), OnColorHintListener 
         shape = LauncherPrefs.HOTSEAT_SHAPE.get(context)
         val custom = LauncherPrefs.DOCK_ICON_COUNT.get(context)
         count = if (LauncherPrefs.DOCK_CUSTOM_ICON_COUNT.get(context) && custom in 2..7) custom else 4
-        standardSpacing = LauncherPrefs.HOTSEAT_BOTTOM_SPACE_DEFAULT.get(context)
         dock.update(context)
         layoutSample()
         updateBlur(windows.isCrossWindowBlurEnabled)
@@ -224,7 +222,7 @@ private class DockSample(context: Context) : View(context), OnColorHintListener 
     private fun layoutSample() {
         val w = min(width * .91f, min(420f * density, height * 1.72f * count))
         val h = min(height * .76f, w / maxOf(4.15f, count * .90f))
-        val center = height / 2f + if (standardSpacing) 0f else h * .08f
+        val center = height / 2f
         bounds.set(((width - w) / 2).roundToInt(), (center - h / 2).roundToInt(),
             ((width + w) / 2).roundToInt(), (center + h / 2).roundToInt())
         radius = HotseatBackground.radius(context, bounds, shape)

@@ -76,21 +76,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
 
     @Deprecated("Don't use shared preferences directly. Use other LauncherPref methods.")
     val backedUpPrefs: SharedPreferences
-        get() = migrateSearchBarBlurPreference(getSharedPrefs(GRID_NAME)).also {
-            migrateHotseatSpacing(it)
-        }
-
-    // The old switch reserved either a full QSB height or none above the dock.
-    private fun migrateHotseatSpacing(prefs: SharedPreferences) {
-        val legacy = "pref_hotseat_qsb_height"
-        if (!prefs.contains(legacy)) return
-        val editor = prefs.edit()
-        val key = HOTSEAT_TOP_SPACING.sharedPrefKey
-        if (!prefs.contains(key)) {
-            editor.putInt(key, if (prefs.getBoolean(legacy, true)) 100 else 0)
-        }
-        editor.remove(legacy).apply()
-    }
+        get() = migrateSearchBarBlurPreference(getSharedPrefs(GRID_NAME))
 
     // Snapshot the old shared style before the settings screen can persist slider defaults.
     fun migrateRecentsButtonOutline() {
@@ -162,8 +148,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val sp = getSharedPrefs(item)
         if (item == SEARCH_BAR_BLUR) {
             migrateSearchBarBlurPreference(sp)
-        } else if (item === HOTSEAT_TOP_SPACING) {
-            migrateHotseatSpacing(sp)
         } else if (item === RECENTS_TASK_OUTLINE_WIDTH) {
             migrateRecentsCardWidth(sp)
         } else if (item === RECENTS_ACTION_OUTLINE_WIDTH || item === RECENTS_ACTION_OUTLINE_COLOR) {
@@ -422,7 +406,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val HOTSEAT_QSB_STROKE_WIDTH = backedUpItem("pref_hotseat_qsb_stroke_width", 0)
         @JvmField val HOTSEAT_SEARCH_SPACING = backedUpItem("pref_hotseat_search_spacing", 100)
         @JvmField val HOTSEAT_TOP_SPACING = backedUpItem("pref_hotseat_top_spacing", 100)
-        @JvmField val HOTSEAT_BOTTOM_SPACE_DEFAULT = backedUpItem("pref_hotseat_bottom_space_default", true)
         @JvmField val DOCK_CUSTOM_ICON_COUNT = backedUpItem("pref_dock_custom_icon_count", false)
         @JvmField val DOCK_ICON_COUNT = backedUpItem("pref_dock_icon_count", -1)
         @JvmField val ICON_SIZE = backedUpItem("pref_custom_icon_size", 100)

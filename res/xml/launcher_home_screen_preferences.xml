@@ -551,14 +551,6 @@
                 android:title="@string/hotseat_layout_section">
 
                 <SwitchPreferenceCompat
-                    android:key="pref_hotseat_bottom_space_default"
-                    android:title="@string/hotseat_bottom_space_default_title"
-                    android:summary="@string/hotseat_bottom_space_default_summary"
-                    android:defaultValue="true"
-                    android:persistent="true"
-                    launcher:iconSpaceReserved="false" />
-
-                <SwitchPreferenceCompat
                     android:key="pref_dock_custom_icon_count"
                     android:title="@string/dock_custom_icon_count_title"
                     android:summaryOn="@string/dock_custom_icon_count_summary_on"
