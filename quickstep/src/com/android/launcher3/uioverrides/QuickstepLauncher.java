@@ -91,6 +91,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.app.ActivityOptions;
 import android.app.AppGlobals;
+import android.app.StatusBarManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -104,7 +105,6 @@ import android.media.permission.SafeCloseable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IRemoteCallback;
-import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.Trace;
 import android.os.UserHandle;
@@ -129,8 +129,6 @@ import androidx.annotation.BinderThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.launcher3.AbstractFloatingView;
@@ -173,8 +171,6 @@ import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StateManager.AtomicAnimationFactory;
 import com.android.launcher3.statemanager.StateManager.StateHandler;
-import com.android.launcher3.statemanager.StateManager.StateListener;
-import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarManager;
 import com.android.launcher3.taskbar.TaskbarUiState;
@@ -183,6 +179,8 @@ import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.bubbles.BubbleBarController;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.uioverrides.states.BackgroundAppState;
+import com.android.launcher3.uioverrides.states.OverviewState;
 import com.android.launcher3.touch.FreeformTwistTouchController;
 import com.android.launcher3.uioverrides.states.QuickstepAtomicAnimationFactory;
 import com.android.launcher3.uioverrides.touchcontrollers.NavBarToHomeTouchController;
@@ -233,7 +231,6 @@ import com.android.quickstep.util.AnimUtils;
 import com.android.quickstep.util.AsyncClockEventDelegate;
 import com.android.quickstep.util.LauncherUnfoldAnimationController;
 import com.android.quickstep.util.QuickstepOnboardingPrefs;
-import com.android.quickstep.util.ScreenOffSuctionAnimator;
 import com.android.quickstep.util.SplitSelectStateController;
 import com.android.quickstep.util.SplitTask;
 import com.android.quickstep.util.SplitToWorkspaceController;
@@ -305,8 +302,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     private OverviewActionsView<?> mActionsView;
     private TISBindHelper mTISBindHelper;
-    @Nullable
-    private ScreenOffSuctionAnimator mScreenOffAnimator;
     private @Nullable TaskbarInteractor mTaskbarInteractor;
     // Will be updated when dragging from taskbar.
     private @Nullable UnfoldTransitionProgressProvider mUnfoldTransitionProgressProvider;
@@ -365,21 +360,28 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 }
             };
 
-    private StateListener noStatusBarStateListener = new StateManager.StateListener<LauncherState>() {
-        @Override
-        public void onStateTransitionStart(LauncherState toState) {
-            if (toState == OVERVIEW) {
-                getWindow().getDecorView().getWindowInsetsController().show(WindowInsetsCompat.Type.statusBars());
-            }
+    public boolean shouldShowStatusBar(LauncherState state) {
+        // Every swipe from an app prepares BACKGROUND_APP, even a fling home.
+        // Leave the app's bar alone until setEndTarget selects Home or Overview.
+        if (state instanceof BackgroundAppState) {
+            return true;
         }
+        boolean inRecents = state instanceof OverviewState;
+        return (inRecents ? LauncherPrefs.RECENTS_SHOW_STATUS_BAR
+                : LauncherPrefs.SHOW_STATUS_BAR).get(this);
+    }
 
-        @Override
-        public void onStateTransitionComplete(LauncherState finalState) {
-            if (finalState != OVERVIEW) {
-                getWindow().getDecorView().getWindowInsetsController().hide(WindowInsetsCompat.Type.statusBars());
-            }
+    public void updateStatusBarVisibility(LauncherState state) {
+        // A live task still consumes status bar insets during the remote animation.
+        // Hide the contents on our window so the task keeps its normal layout.
+        View decor = getWindow().getDecorView();
+        int current = decor.getSystemUiVisibility();
+        int mask = StatusBarManager.DISABLE_LAUNCHER_STATUS_BAR;
+        int updated = shouldShowStatusBar(state) ? current & ~mask : current | mask;
+        if (current != updated) {
+            decor.setSystemUiVisibility(updated);
         }
-    };
+    }
 
     private void setupBlurState() {
         ListenableRef<Boolean> blurState = WindowBlurState.getInstance(this);
@@ -793,9 +795,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                     .removeOnSystemUiStateChangeListener(mSystemUiStateChangeListener);
             mDepthController.dispose();
         }
-        if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
-            getStateManager().removeStateListener(noStatusBarStateListener);
-        }
         mAppTransitionManager = null;
         mIsPredictiveBackToHomeInProgress = false;
 
@@ -806,10 +805,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
         OverviewComponentObserver.INSTANCE.get(this)
                 .removeOverviewChangeListener(mOverviewChangeListener);
-        if (mScreenOffAnimator != null) {
-            mScreenOffAnimator.destroy();
-            mScreenOffAnimator = null;
-        }
         mTISBindHelper.onDestroy();
 
         if (mLauncherUnfoldAnimationController != null) {
@@ -846,11 +841,13 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             mUnlockAnimationController.cancel();
         }
         super.onStateSetStart(state);
+        updateStatusBarVisibility(state);
     }
 
     @Override
     public void onStateSetEnd(LauncherState state) {
         super.onStateSetEnd(state);
+        updateStatusBarVisibility(getStateManager().getState());
         handlePendingActivityRequest();
 
         switch (state.ordinal) {
@@ -981,9 +978,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mViewCapture = ViewCaptureFactory.getInstance(this).startCapture(getWindow());
         getWindow().addPrivateFlags(PRIVATE_FLAG_OPTIMIZE_MEASURE);
         QuickstepOnboardingPrefs.setup(this);
-        if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
-            getStateManager().addStateListener(noStatusBarStateListener);
-        }
+        updateStatusBarVisibility(getStateManager().getState());
         View.setTraceLayoutSteps(TRACE_LAYOUTS);
         View.setTracedRequestLayoutClassClass(TRACE_RELAYOUT_CLASS);
         OverviewComponentObserver.INSTANCE.get(this)
@@ -1496,37 +1491,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     public void onSleepEvent(MotionEvent ev) {
         super.onSleepEvent(ev);
-        if (mScreenOffAnimator != null && mScreenOffAnimator.isRunning()) {
-            return;
-        }
-        final float x = ev.getRawX();
-        final float y = ev.getRawY();
-        final long downTime = ev.getDownTime();
-        final ScreenOffSuctionAnimator.SleepAction sleepAction = animationCompleted -> {
-            final MotionEvent event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(),
-                    animationCompleted ? MotionEvent.ACTION_UP : MotionEvent.ACTION_DOWN, x, y, 0);
-            SystemUiProxy.INSTANCE.get(this).onSleepEvent(event);
-            event.recycle();
-        };
-        if (LauncherPrefs.SLEEP_GESTURE_ANIMATION.get(this)) {
-            if (mScreenOffAnimator == null) {
-                mScreenOffAnimator = new ScreenOffSuctionAnimator(this);
-            }
-            final int style = ScreenOffSuctionAnimator.styleFromPref(
-                    LauncherPrefs.SLEEP_GESTURE_ANIMATION_STYLE.get(this));
-            if (mScreenOffAnimator.start(x, y, getTaskbarRootView(), style, sleepAction)) {
-                return;
-            }
-        }
-        sleepAction.sleep(false);
-    }
-
-    @Nullable
-    private View getTaskbarRootView() {
-        TaskbarManager taskbarManager = mTISBindHelper.getTaskbarManager();
-        TaskbarActivityContext context = taskbarManager != null
-                ? taskbarManager.getCurrentActivityContext() : null;
-        return context != null ? context.getDragLayer() : null;
+        SystemUiProxy.INSTANCE.get(this).onSleepEvent(ev);
     }
 
     @Override

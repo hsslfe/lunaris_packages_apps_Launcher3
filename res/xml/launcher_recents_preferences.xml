@@ -24,6 +24,12 @@
         android:title="@string/general_category_title">
 
         <SwitchPreferenceCompat
+            android:key="pref_recents_show_statusbar"
+            android:title="@string/show_statusbar_title"
+            android:defaultValue="true"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
             android:key="pref_recents_scroll_vibrate"
             android:title="@string/recents_scroll_vibrate_title"
             android:defaultValue="true"
