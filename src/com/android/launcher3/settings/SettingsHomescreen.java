@@ -242,6 +242,7 @@ public class SettingsHomescreen extends ComposeSettingsActivity
             updateIsGoogleAppEnabled();
             updateAutoAddIconsPreferenceState();
             setupDockIconCountPrefs();
+            updateHotseatVisibility();
 
             if (!VibratorWrapper.INSTANCE.get(getContext()).hasVibrator()) {
                 PreferenceCategory generalCategory = (PreferenceCategory) findPreference(KEY_GENERAL_CATEGORY);
@@ -260,6 +261,29 @@ public class SettingsHomescreen extends ComposeSettingsActivity
 
             getPreferenceManager().getSharedPreferences()
                     .registerOnSharedPreferenceChangeListener(this);
+        }
+
+        private void updateHotseatVisibility() {
+            Context context = requireContext();
+            boolean enabled = LauncherPrefs.SHOW_HOTSEAT_BG.get(context);
+            boolean outline = enabled && LauncherPrefs.HOTSEAT_OUTLINE.get(context);
+            showHotseatOption("pref_hotseat_shape", enabled);
+            showHotseatOption("pref_hotseat_blur", enabled);
+            showHotseatOption("hotseat_background_group", enabled);
+            showHotseatOption("hotseat_outline_group", enabled);
+            showHotseatOption("pref_hotseat_custom_color", enabled
+                    && "custom".equals(LauncherPrefs.HOTSEAT_COLOR_MODE.get(context)));
+            showHotseatOption("pref_hotseat_outline_mode", outline);
+            showHotseatOption("pref_hotseat_outline_color", outline
+                    && "custom".equals(LauncherPrefs.HOTSEAT_OUTLINE_MODE.get(context)));
+            showHotseatOption("pref_hotseat_outline_transparency", outline);
+            showHotseatOption("pref_hotseat_outline_width", outline);
+            showHotseatOption("pref_hotseat_outline_style", outline);
+        }
+
+        private void showHotseatOption(String key, boolean visible) {
+            Preference option = findPreference(key);
+            if (option != null) option.setVisible(visible);
         }
 
         private void setupDockIconCountPrefs() {
@@ -560,6 +584,12 @@ public class SettingsHomescreen extends ComposeSettingsActivity
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+            if (key == null || LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.HOTSEAT_COLOR_MODE.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.HOTSEAT_OUTLINE.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.HOTSEAT_OUTLINE_MODE.getSharedPrefKey().equals(key)) {
+                updateHotseatVisibility();
+            }
             if (LauncherPrefs.APP_LIBRARY_ENABLED.getSharedPrefKey().equals(key))
                 updateAppLibraryVisibility();
             if (key == null || key.startsWith("pref_smartspace")

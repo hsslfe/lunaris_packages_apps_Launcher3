@@ -68,6 +68,7 @@ import com.android.launcher3.R
 import com.android.launcher3.settings.CaddyCardSelectorPreference
 import com.android.launcher3.settings.preferences.ColorPreference
 import com.android.launcher3.settings.preferences.CustomSeekBarPreference
+import com.android.launcher3.settings.preferences.HotseatSliderPreference
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -418,6 +419,10 @@ private fun SliderPreference(pref: CustomSeekBarPreference, revision: Int, onCha
                     (pref.min + ((it - pref.min) / pref.interval).roundToInt() * pref.interval)
                         .coerceIn(pref.min, pref.max)
                         .toFloat()
+                if (pref is HotseatSliderPreference && value.roundToInt() != pref.value) {
+                    pref.commitValue(value.roundToInt())
+                    onChanged()
+                }
             },
             onValueChangeFinished = {
                 pref.commitValue(value.roundToInt())

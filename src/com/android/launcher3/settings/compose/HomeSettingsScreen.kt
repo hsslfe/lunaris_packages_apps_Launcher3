@@ -114,6 +114,7 @@ internal fun HomeSettingsScreen(fragment: ComposePreferenceFragment) {
     var query by rememberSaveable { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     val screen = root.findPreference<PreferenceScreen>(screenKey) ?: root
+    val hotseat = screenKey == HOTSEAT_SCREEN
     val overview = fragment is SettingsActivity.LauncherSettingsFragment
     val searchIndex by
         produceState<List<SettingsSearchResult>?>(null, context, overview) {
@@ -225,11 +226,16 @@ internal fun HomeSettingsScreen(fragment: ComposePreferenceFragment) {
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize().then(
+            if (hotseat) Modifier else Modifier.nestedScroll(scroll.nestedScrollConnection)
+        ),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets =
             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-        topBar = { SettingsTopAppBar(title = title, onBack = goBack, scrollBehavior = scroll) },
+        topBar = {
+            if (hotseat) HotseatToolbar(title, goBack)
+            else SettingsTopAppBar(title = title, onBack = goBack, scrollBehavior = scroll)
+        },
     ) { padding ->
         val spatial =
             MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
@@ -265,7 +271,11 @@ internal fun HomeSettingsScreen(fragment: ComposePreferenceFragment) {
                         val index = entries.indexOfFirst { it.preference.key == highlight }
                         if (index >= 0) {
                             listState.scrollToItem(
-                                index + if (overview && query.isEmpty()) 2 else 1
+                                index + when {
+                                    key == HOTSEAT_SCREEN -> 0
+                                    overview && query.isEmpty() -> 2
+                                    else -> 1
+                                }
                             )
                             highlighted = true
                             showHighlight = true
@@ -274,14 +284,16 @@ internal fun HomeSettingsScreen(fragment: ComposePreferenceFragment) {
                         }
                     }
                 }
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                val preview = key == HOTSEAT_SCREEN
+                SettingsListFrame(preview, revision) { listModifier ->
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                        modifier = listModifier,
+                        contentPadding = if (preview) PaddingValues(bottom = 28.dp)
+                            else PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        item("search") {
+                        if (!preview) item("search") {
                             SettingsSearchField(
                                 value = query,
                                 onValueChange = { query = it },
