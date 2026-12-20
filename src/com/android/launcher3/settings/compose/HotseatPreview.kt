@@ -98,6 +98,30 @@ internal fun SettingsListFrame(
     }
 }
 
+// Match Singularity's PreviewBackdrop without depending on the Settings app.
+private fun previewColors(tone: Int): IntArray {
+    val stops = intArrayOf(0xff2c394e.toInt(), 0xff101929.toInt(), 0xff090d16.toInt())
+    val hsv = FloatArray(3)
+    Color.colorToHSV(tone, hsv)
+    // Preserve the blue reference exactly. Shift other palettes at constant L*.
+    if (hsv[0] !in 200f..235f || hsv[1] < .10f) {
+        val lab = DoubleArray(3)
+        ColorUtils.colorToLAB(tone, lab)
+        val chroma = maxOf(18.0, Math.hypot(lab[1], lab[2]))
+        val a = lab[1] / chroma
+        val b = lab[2] / chroma
+        for (i in stops.indices) {
+            ColorUtils.colorToLAB(stops[i], lab)
+            val depth = Math.hypot(lab[1], lab[2])
+            stops[i] = ColorUtils.LABToColor(lab[0], a * depth, b * depth)
+        }
+    }
+    stops[0] = ColorUtils.blendARGB(stops[0], tone, .20f)
+    stops[1] = ColorUtils.blendARGB(stops[1], tone, .08f)
+    stops[2] = ColorUtils.blendARGB(stops[2], tone, .03f)
+    return stops
+}
+
 /** A local sample, never a second Launcher model or a capture of the user's wallpaper. */
 private class DockSample(context: Context) : View(context), OnColorHintListener {
     private val density = resources.displayMetrics.density
@@ -132,11 +156,7 @@ private class DockSample(context: Context) : View(context), OnColorHintListener 
         val tone = context.getColor(android.R.color.system_accent1_600)
         gradientType = GradientDrawable.RADIAL_GRADIENT
         setGradientCenter(.5f, .13f)
-        colors = intArrayOf(
-            ColorUtils.blendARGB(0xff2c394e.toInt(), tone, .20f),
-            ColorUtils.blendARGB(0xff101929.toInt(), tone, .08f),
-            ColorUtils.blendARGB(0xff090d16.toInt(), tone, .03f),
-        )
+        colors = previewColors(tone)
         cornerRadius = 22f * density
         setStroke(maxOf(1, density.roundToInt()),
             ColorUtils.setAlphaComponent(context.getColor(android.R.color.system_accent1_200), 176))
