@@ -38,9 +38,9 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.RemoteException;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.Choreographer;
+import android.view.CrossWindowBlurListeners;
 import android.view.IRemoteAnimationFinishedCallback;
 import android.view.IRemoteAnimationRunner;
 import android.view.RemoteAnimationTarget;
@@ -127,11 +127,13 @@ public class LauncherBackAnimationController {
     private IRemoteAnimationFinishedCallback mAnimationFinishedCallback;
     private final BackProgressAnimator mProgressAnimator = new BackProgressAnimator();
     private SurfaceControl mScrimLayer;
+    private BackAnimState mBackAnimState;
     private ValueAnimator mScrimAlphaAnimator;
     private float mScrimAlpha;
     private boolean mOverridingStatusBarFlags;
     private int mMaxBlurRadius;
     private int mLastBlurRadius = 0;
+    private int mAppliedScrimBlur = -1;
 
     private boolean mCallbacksRegistered;
     private boolean mBackRegistered;
@@ -321,6 +323,7 @@ public class LauncherBackAnimationController {
     }
 
     public void cleanupForDestroy() {
+        mBackAnimState = null;
         if (mScrimAlphaAnimator != null) {
             mScrimAlphaAnimator.cancel();
             mScrimAlphaAnimator = null;
@@ -408,6 +411,7 @@ public class LauncherBackAnimationController {
             return;
         }
         boolean isDarkTheme = Utilities.isDarkTheme(mLauncher);
+        mAppliedScrimBlur = -1;
         mScrimLayer = new SurfaceControl.Builder()
                 .setName("Back to launcher background scrim")
                 .setCallsite("LauncherBackAnimationController")
@@ -481,11 +485,12 @@ public class LauncherBackAnimationController {
     }
 
     private void setBlur(int blurRadius) {
-        if (Settings.Global.getInt(mLauncher.getContentResolver(),
-                Settings.Global.DISABLE_WINDOW_BLURS, 0) == 1) {
-            mTransaction.setBackgroundBlurRadius(mScrimLayer, 0);
-        } else {
-            mTransaction.setBackgroundBlurRadius(mScrimLayer, blurRadius);
+        // Respect live system blur restrictions, including battery saver.
+        int radius = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()
+                ? blurRadius : 0;
+        if (mAppliedScrimBlur != radius) {
+            mTransaction.setBackgroundBlurRadius(mScrimLayer, radius);
+            mAppliedScrimBlur = radius;
         }
     }
 
@@ -560,6 +565,7 @@ public class LauncherBackAnimationController {
     }
 
     private void finishAnimation() {
+        mBackAnimState = null;
         mLauncher.setPredictiveBackToHomeInProgress(false);
         if (mBackTarget != null && mBackTarget.leash.isValid()) {
             mBackTarget.leash.release();
@@ -588,7 +594,7 @@ public class LauncherBackAnimationController {
             }
             mAnimationFinishedCallback = null;
         }
-        if (mScrimAlphaAnimator != null && mScrimAlphaAnimator.isRunning()) {
+        if (mScrimAlphaAnimator != null) {
             mScrimAlphaAnimator.cancel();
             mScrimAlphaAnimator = null;
         }
@@ -603,13 +609,24 @@ public class LauncherBackAnimationController {
     }
 
     private void startTransitionAnimations(BackAnimState backAnim) {
-        backAnim.addOnAnimCompleteCallback(this::finishAnimation);
+        mBackAnimState = backAnim;
+        backAnim.addOnAnimCompleteCallback(() -> {
+            if (mBackAnimState == backAnim) finishAnimation();
+        });
+        // Completion can run synchronously when there are no animation targets.
+        if (mBackAnimState != backAnim) return;
+        if (mScrimAlphaAnimator != null) {
+            ValueAnimator previous = mScrimAlphaAnimator;
+            mScrimAlphaAnimator = null;
+            previous.cancel();
+        }
         if (mScrimLayer == null) {
             // Scrim hasn't been attached yet. Let's attach it.
             addScrimLayer();
         }
         mScrimAlphaAnimator = ValueAnimator.ofFloat(1, 0);
         mScrimAlphaAnimator.addUpdateListener(animation -> {
+            if (animation != mScrimAlphaAnimator) return;
             float value = (Float) animation.getAnimatedValue();
             if (mScrimLayer != null && mScrimLayer.isValid()) {
                 mTransaction.setAlpha(mScrimLayer, value * mScrimAlpha);
@@ -620,6 +637,8 @@ public class LauncherBackAnimationController {
         mScrimAlphaAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (animation != mScrimAlphaAnimator) return;
+                mScrimAlphaAnimator = null;
                 resetScrim();
             }
         });
