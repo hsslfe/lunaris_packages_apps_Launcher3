@@ -38,9 +38,9 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.RemoteException;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.Choreographer;
+import android.view.CrossWindowBlurListeners;
 import android.view.IRemoteAnimationFinishedCallback;
 import android.view.IRemoteAnimationRunner;
 import android.view.RemoteAnimationTarget;
@@ -133,6 +133,7 @@ public class LauncherBackAnimationController {
     private boolean mOverridingStatusBarFlags;
     private int mMaxBlurRadius;
     private int mLastBlurRadius = 0;
+    private int mAppliedScrimBlur = -1;
 
     private boolean mCallbacksRegistered;
     private boolean mBackRegistered;
@@ -410,6 +411,7 @@ public class LauncherBackAnimationController {
             return;
         }
         boolean isDarkTheme = Utilities.isDarkTheme(mLauncher);
+        mAppliedScrimBlur = -1;
         mScrimLayer = new SurfaceControl.Builder()
                 .setName("Back to launcher background scrim")
                 .setCallsite("LauncherBackAnimationController")
@@ -483,11 +485,12 @@ public class LauncherBackAnimationController {
     }
 
     private void setBlur(int blurRadius) {
-        if (Settings.Global.getInt(mLauncher.getContentResolver(),
-                Settings.Global.DISABLE_WINDOW_BLURS, 0) == 1) {
-            mTransaction.setBackgroundBlurRadius(mScrimLayer, 0);
-        } else {
-            mTransaction.setBackgroundBlurRadius(mScrimLayer, blurRadius);
+        // Respect live system blur restrictions, including battery saver.
+        int radius = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()
+                ? blurRadius : 0;
+        if (mAppliedScrimBlur != radius) {
+            mTransaction.setBackgroundBlurRadius(mScrimLayer, radius);
+            mAppliedScrimBlur = radius;
         }
     }
 
