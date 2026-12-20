@@ -456,8 +456,10 @@ private fun SpacingPreview(searchGap: Boolean, compact: Boolean, percent: Float)
     val other = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(Modifier.size(72.dp, 48.dp)) {
         val radius = 4.dp.toPx()
-        val lower = size.height - 8.dp.toPx()
-        val upper = lower - (14f + 12f * percent / 100f).dp.toPx()
+        val gap = (14f + 12f * percent / 100f).dp.toPx()
+        // Keep both rows inside the preview at the expanded 200% search gap.
+        val lower = maxOf(size.height - 8.dp.toPx(), gap + radius + 1.dp.toPx())
+        val upper = lower - gap
         fun row(y: Float, pill: Boolean, color: Color) {
             if (pill) {
                 val width = if (compact) size.width * .55f else size.width

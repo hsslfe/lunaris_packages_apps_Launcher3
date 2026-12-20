@@ -438,7 +438,7 @@ public class DeviceProfile {
         if ((isQsbVisible || Utilities.showCompactQSB(context))
                 && !isQsbInline && !isVerticalBarLayout()) {
             int percent = Utilities.boundToRange(LauncherPrefs.HOTSEAT_SEARCH_SPACING.get(context),
-                    0, 150);
+                    0, 200);
             int minimum = Math.min(hotseatQsbSpace,
                     pxFromDp(HotseatProfile.BACKGROUND_ICON_PADDING_DP, mMetrics));
             searchBarGapPx = minimum + Math.round((hotseatQsbSpace - minimum) * percent / 100f);

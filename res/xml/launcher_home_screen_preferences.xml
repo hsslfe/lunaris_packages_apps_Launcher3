@@ -570,9 +570,9 @@
         </PreferenceScreen>
 
         <com.android.launcher3.settings.preferences.CustomSeekBarPreference
-            android:key="pref_hotseat_search_spacing"
-            android:title="@string/hotseat_search_spacing_title"
-            android:summary="@string/hotseat_search_spacing_summary"
+            android:key="pref_hotseat_top_spacing"
+            android:title="@string/hotseat_top_spacing_title"
+            android:summary="@string/hotseat_top_spacing_summary"
             android:min="0"
             android:max="150"
             android:defaultValue="100"
@@ -581,11 +581,11 @@
             launcher:iconSpaceReserved="false" />
 
         <com.android.launcher3.settings.preferences.CustomSeekBarPreference
-            android:key="pref_hotseat_top_spacing"
-            android:title="@string/hotseat_top_spacing_title"
-            android:summary="@string/hotseat_top_spacing_summary"
+            android:key="pref_hotseat_search_spacing"
+            android:title="@string/hotseat_search_spacing_title"
+            android:summary="@string/hotseat_search_spacing_summary"
             android:min="0"
-            android:max="150"
+            android:max="200"
             android:defaultValue="100"
             settings:interval="5"
             settings:units="%"
