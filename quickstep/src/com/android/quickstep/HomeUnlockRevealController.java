@@ -157,7 +157,10 @@ public final class HomeUnlockRevealController
             }
             animator.setInterpolator(LINEAR);
             animator.addUpdateListener(value -> {
-                if (!isEnabled() || !mWorkspaceAnimation.isPrepared()) {
+                // Preference changes are handled by onSharedPreferenceChanged. Avoid
+                // looking up the same preference on every display frame.
+                if (mAnimator != value) return;
+                if (!ValueAnimator.areAnimatorsEnabled() || !mWorkspaceAnimation.isPrepared()) {
                     cancel();
                 } else {
                     mWorkspaceAnimation.setUnlockAmount((Float) value.getAnimatedValue());

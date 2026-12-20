@@ -180,7 +180,11 @@ class ScalingWorkspaceRevealAnim(
             depthController = (launcher as? QuickstepLauncher)?.depthController
             transitionConfig.setInterpolator(StateAnimationConfig.ANIM_DEPTH, SCALE_INTERPOLATOR)
             depthController?.pauseBlursOnWindows(true) // Blurring is handled by the scrim layer.
-            depthController?.stateDepth?.value = LauncherState.BACKGROUND_APP.getDepth(launcher)
+            depthController?.let {
+                it.stateDepth.value = it.getWallpaperAnimationStartDepth(
+                    LauncherState.BACKGROUND_APP.getDepth(launcher)
+                )
+            }
             depthController?.setStateWithAnimation(
                 LauncherState.NORMAL,
                 transitionConfig,
