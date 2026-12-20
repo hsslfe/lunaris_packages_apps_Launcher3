@@ -18,6 +18,7 @@ package com.android.quickstep.util
 
 import android.app.ActivityManager.RunningTaskInfo
 import android.app.WindowConfiguration
+import android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
 import android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
 import android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM
 import android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN
@@ -25,6 +26,8 @@ import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import android.view.RemoteAnimationTarget
+import android.view.RemoteAnimationTarget.MODE_CLOSING
+import android.view.RemoteAnimationTarget.MODE_OPENING
 import android.view.SurfaceControl
 import android.view.WindowManager.TRANSIT_OPEN
 import android.window.TransitionInfo
@@ -135,6 +138,46 @@ class TransformParamsTest {
         verify(transaction, never()).setCornerRadius(leash, 0f)
     }
 
+    @Test
+    fun fullscreenHomeFlight_hidesOnlyUnrelatedFullscreenApps() {
+        val closing = mock<SurfaceControl>()
+        val background = mock<SurfaceControl>()
+        val home = mock<SurfaceControl>()
+        val freeform = mock<SurfaceControl>()
+        val closingProps = mock<SurfaceTransaction.SurfaceProperties>()
+        val backgroundProps = mock<SurfaceTransaction.SurfaceProperties>()
+        val homeProps = mock<SurfaceTransaction.SurfaceProperties>()
+        val freeformProps = mock<SurfaceTransaction.SurfaceProperties>()
+        whenever(surfaceTransaction.forSurface(closing)).thenReturn(closingProps)
+        whenever(surfaceTransaction.forSurface(background)).thenReturn(backgroundProps)
+        whenever(surfaceTransaction.forSurface(home)).thenReturn(homeProps)
+        whenever(surfaceTransaction.forSurface(freeform)).thenReturn(freeformProps)
+        val targets = RemoteAnimationTargets(
+            arrayOf(
+                createRemoteAnimationTarget(fullscreenTaskInfo1, MODE_CLOSING, closing),
+                createRemoteAnimationTarget(
+                    createTaskInfo(2, WINDOWING_MODE_FULLSCREEN), MODE_OPENING, background),
+                createRemoteAnimationTarget(
+                    createTaskInfo(3, WINDOWING_MODE_FULLSCREEN), MODE_OPENING, home,
+                    ACTIVITY_TYPE_HOME),
+                createRemoteAnimationTarget(freeformTaskInfo2, MODE_OPENING, freeform),
+            ),
+            null, null, MODE_CLOSING,
+        )
+        transformParams.setTargetSet(targets)
+        transformParams.hideUnrelatedFullscreenAppsForHome()
+        transformParams.createSurfaceParams(NO_OP)
+        verify(backgroundProps).setAlpha(0f)
+        verify(closingProps).setAlpha(1f)
+        verify(homeProps).setAlpha(1f)
+        verify(freeformProps).setAlpha(1f)
+
+        // A new target assignment restores the normal visibility policy.
+        transformParams.setTargetSet(targets)
+        transformParams.createSurfaceParams(NO_OP)
+        verify(backgroundProps).setAlpha(1f)
+    }
+
     private fun createTargetSet(taskInfos: List<RunningTaskInfo>): RemoteAnimationTargets {
         val remoteAnimationTargets = mutableListOf<RemoteAnimationTarget>()
         taskInfos.map { remoteAnimationTargets.add(createRemoteAnimationTarget(it)) }
@@ -146,13 +189,19 @@ class TransformParamsTest {
         )
     }
 
-    private fun createRemoteAnimationTarget(taskInfo: RunningTaskInfo): RemoteAnimationTarget {
+    private fun createRemoteAnimationTarget(
+        taskInfo: RunningTaskInfo,
+        mode: Int = TRANSIT_OPEN,
+        leash: SurfaceControl? = null,
+        activityType: Int = ACTIVITY_TYPE_STANDARD,
+    ): RemoteAnimationTarget {
         val windowConfig = mock<WindowConfiguration>()
-        whenever(windowConfig.activityType).thenReturn(ACTIVITY_TYPE_STANDARD)
+        whenever(windowConfig.activityType).thenReturn(activityType)
+        whenever(windowConfig.windowingMode).thenReturn(taskInfo.windowingMode)
         return RemoteAnimationTarget(
             taskInfo.taskId,
-            /* mode= */ TRANSIT_OPEN,
-            /* leash= */ null,
+            /* mode= */ mode,
+            /* leash= */ leash,
             /* isTranslucent= */ false,
             /* clipRect= */ null,
             /* contentInsets= */ null,
