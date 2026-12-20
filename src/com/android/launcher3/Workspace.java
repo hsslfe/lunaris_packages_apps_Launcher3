@@ -710,6 +710,42 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mBatchEditor != null) mBatchEditor.onPagesChanged();
     }
 
+    void releaseQuickspaceRowForItem(CellLayout page, int x, int y) {
+        if (y < 1 || page == null || mFirstPagePinnedItem == null
+                || page.getShortcutsAndWidgets() != mFirstPagePinnedItem.getParent()
+                || !page.isOccupied(x, y) || page.getChildAt(x, y) != mFirstPagePinnedItem
+                || LauncherPrefs.quickspacePreferredRows(getContext()) == 1) return;
+        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) mFirstPagePinnedItem.getLayoutParams();
+        page.markCellsAsUnoccupiedForView(mFirstPagePinnedItem);
+        lp.cellVSpan = y;
+        page.markCellsAsOccupiedForView(mFirstPagePinnedItem);
+        mFirstPagePinnedItem.requestLayout();
+    }
+
+    public static int availableQuickspaceRows(CellLayout page, int width, int preferredRows) {
+        int rows = 1;
+        while (rows < Math.min(preferredRows, page.getCountY())
+                && page.isRegionVacant(0, rows, width, 1)) {
+            rows++;
+        }
+        return rows;
+    }
+
+    void expandQuickspaceIfVacant() {
+        int preferred = LauncherPrefs.quickspacePreferredRows(getContext());
+        if (mFirstPagePinnedItem == null || preferred == 1) return;
+        CellLayout page = getScreenWithId(FIRST_SCREEN_ID);
+        if (page == null || mFirstPagePinnedItem.getParent() != page.getShortcutsAndWidgets()) return;
+        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) mFirstPagePinnedItem.getLayoutParams();
+        if (lp.cellVSpan != 1) return;
+        int rows = availableQuickspaceRows(page, lp.cellHSpan, preferred);
+        if (rows > 1) {
+            lp.cellVSpan = rows;
+            page.markCellsAsOccupiedForView(mFirstPagePinnedItem);
+            mFirstPagePinnedItem.requestLayout();
+        }
+    }
+
     /**
      * Initializes and binds the first page
      */

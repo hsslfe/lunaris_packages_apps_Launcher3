@@ -19,6 +19,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
 import android.text.TextUtils.TruncateAt;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
@@ -36,6 +37,8 @@ import android.widget.TextView;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.util.Themes;
+import com.android.launcher3.quickspace.views.VoltagePagedView;
+import com.android.launcher3.quickspace.views.VoltageVerticalView;
 
 import com.android.launcher3.quickspace.QuickspaceController.OnDataListener;
 import com.android.launcher3.quickspace.receivers.QuickSpaceActionReceiver;
@@ -82,6 +85,9 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
     private boolean mDestroyed;
 
     private boolean mIsAlternateStyle = false;
+    private boolean mResumed;
+    private VoltagePagedView mPagedView;
+    private VoltageVerticalView mVerticalView;
     private int mCurrentStyle = -1;
 
     public QuickspaceController mController;
@@ -136,7 +142,9 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
         // Determine current style with backward compatibility
         int style = getCurrentStyle();
         
-        if (mQuickspaceContent == null || mCurrentStyle != style) {
+        // The large clock has no quick_event_title by design. Do not inflate it
+        // again for each weather or personality update.
+        if (mCurrentStyle != style || mQuickspaceContent == null) {
             prepareLayout(style);
         }
         mIsQuickEvent = mController.isQuickEvent();
@@ -156,6 +164,12 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
 
     private void updateView(int style) {
         switch (style) {
+            case 4:
+                mPagedView.bind(mController);
+                break;
+            case 3:
+                mVerticalView.onDataUpdated(true);
+                break;
             case 2:
                 loadLargeStyle();
                 break;
@@ -202,10 +216,8 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
                     && LauncherPrefs.SHOW_QUICKSPACE_PSONALITY.get(getContext())
                     && mPSAMessage != null) {
                 if (mContextualInfoRow != null) mContextualInfoRow.setVisibility(View.VISIBLE);
-                mPSAMessage.setVisibility(View.VISIBLE);
-                mPSAMessage.setText(eventsController.getActionTitle());
+                showPersonalityMessage(mPSAMessage, eventsController.getActionTitle());
                 mPSAMessage.setOnClickListener(eventsController.getAction());
-                maybeSetMarquee(mPSAMessage);
             } else {
                 if (mPSAMessage != null) {
                     mPSAMessage.setSelected(false);
@@ -251,13 +263,16 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
         if (shouldShowPsa) {
             maybeSetMarquee(mEventTitle);
             mEventTitle.setOnClickListener(mController.getEventController().getAction());
-            mEventTitleSub.setText(mController.getEventController().getActionTitle());
-            maybeSetMarquee(mEventTitleSub);
-            mEventTitleSub.setOnClickListener(mController.getEventController().getAction());
-
-            if (mEventTitleSub.getVisibility() != View.VISIBLE) {
-                animateIn(mEventTitleSub);
+            if (mController.getEventController().isNowPlaying()) {
+                mEventTitleSub.setText(mController.getEventController().getActionTitle());
+                maybeSetMarquee(mEventTitleSub);
+                if (mEventTitleSub.getVisibility() != View.VISIBLE) {
+                    animateIn(mEventTitleSub);
+                }
+            } else {
+                showPersonalityMessage(mEventTitleSub, mController.getEventController().getActionTitle());
             }
+            mEventTitleSub.setOnClickListener(mController.getEventController().getAction());
 
             if (useAlternativeQuickspaceUI) {
                 if (mController.getEventController().isNowPlaying()) {
@@ -284,6 +299,19 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
             }
         }
         bindWeather(mWeatherContentSub, mWeatherTempSub, mWeatherIconSub);
+    }
+
+    private void showPersonalityMessage(TextView view, String message) {
+        if (view == null || TextUtils.isEmpty(message)) return;
+        final boolean needsMarquee = !TextUtils.equals(view.getText(), message)
+                || view.getVisibility() != View.VISIBLE;
+        // A previous fade-out must not hide a newly bound personality message.
+        view.animate().withEndAction(null).cancel();
+        view.setAlpha(1f);
+        view.setTranslationY(0f);
+        view.setText(message);
+        view.setVisibility(View.VISIBLE);
+        if (needsMarquee) maybeSetMarquee(view);
     }
 
     private void maybeSetMarquee(TextView tv) {
@@ -514,6 +542,10 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
 
         int insertIndex = (mQuickspaceContent != null) ? indexOfChild(mQuickspaceContent) : -1;
         if (mQuickspaceContent != null) {
+            if (mVerticalView != null) mVerticalView.onDestroy();
+            mVerticalView = null;
+            if (mPagedView != null) mPagedView.destroy();
+            mPagedView = null;
             clearOldViewState();
             removeView(mQuickspaceContent);
         }
@@ -521,6 +553,12 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
         switch (style) {
             case 1:
                 layoutId = R.layout.quickspace_alternate_double;
+                break;
+            case 4:
+                layoutId = R.layout.quickspace_voltage_paged_style;
+                break;
+            case 3:
+                layoutId = R.layout.quickspace_voltage_vertical;
                 break;
             case 2:
                 layoutId = R.layout.quickspace_large_style;
@@ -533,6 +571,16 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
                 insertIndex < 0 ? -1 : insertIndex);
 
         loadViews();
+        if (mQuickspaceContent instanceof VoltagePagedView paged) {
+            mPagedView = paged;
+            paged.setActive(mResumed);
+        }
+        if (mQuickspaceContent instanceof VoltageVerticalView vertical) {
+            mVerticalView = vertical;
+            vertical.onBind(mController);
+            vertical.applyColors(mColorStateList);
+            vertical.setActive(mResumed);
+        }
         getQuickSpaceView();
         setBackgroundResource(mQuickspaceBackgroundRes);
     }
@@ -613,6 +661,9 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
         if (mController != null) {
             clearOldViewState();
             setBackground(null);
+            // Recreate the large-clock layout only after its actual detach,
+            // rather than on every ordinary data update.
+            if (mCurrentStyle == 2) mCurrentStyle = -1;
             mController.onPause();
             if (mListenerRegistered) {
                 mController.removeListener(this);
@@ -638,17 +689,27 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
     }
 
     public void onPause() {
+        mResumed = false;
+        if (mPagedView != null) mPagedView.setActive(false);
+        if (mVerticalView != null) mVerticalView.setActive(false);
         if (mController != null) mController.onPause();
     }
 
     public void onResume() {
         if (mDestroyed) return;
+        mResumed = true;
+        if (mPagedView != null) mPagedView.setActive(true);
+        if (mVerticalView != null) mVerticalView.setActive(true);
         if (mController != null && mListenerRegistered) mController.onResume();
     }
 
     public void onDestroy() {
         if (mDestroyed) return;
         mDestroyed = true;
+        if (mPagedView != null) mPagedView.destroy();
+        mPagedView = null;
+        if (mVerticalView != null) mVerticalView.onDestroy();
+        mVerticalView = null;
         
         cleanupAllLayoutListeners();
         clearOldViewState();

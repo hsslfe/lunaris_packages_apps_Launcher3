@@ -54,8 +54,9 @@ public class QuickEventsController {
 
     private final Map<Integer, String[]> mCachedPSAMap = new HashMap<>();
 
-    // PSA + Personality
-    private String[] mPSAStr;
+    // Keep the last valid note separate from the now-playing title and artist.
+    private String mLastPersonalityMessage;
+    private boolean mLastPersonalityHasIcon;
 
     // NowPlaying
     private boolean mEventNowPlaying = false;
@@ -192,28 +193,50 @@ public class QuickEventsController {
             return;
         }
 
-        mEventSubIcon = null;
-
-        int luckNumber = getLuckyNumber(13);
-        if (luckNumber < 7) {
-            mIsQuickEvent = false;
-            return;
-        } else if (luckNumber == 7) {
-            mPSAStr = mResources.getStringArray(R.array.quickspace_psa_random);
-            mEventTitleSub = mPSAStr[getLuckyNumber(0, mPSAStr.length - 1)];
-            mEventSubIcon = ContextCompat.getDrawable(mAppContext, R.drawable.ic_quickspace_crdroid);
-            mIsQuickEvent = true;
-            return;
+        // Keep the original mix of general and time-based messages, but never
+        // turn a skipped random roll into a hidden row. Every normal refresh
+        // attempts a new note, including hours without a dedicated array.
+        boolean general = getLuckyNumber(6) == 0;
+        String candidate = pickPersonalityMessage(general
+                ? getCachedArray(R.array.quickspace_psa_random) : getPSAStr(hourOfDay));
+        if (candidate == null && !general) {
+            general = true;
+            candidate = pickPersonalityMessage(getCachedArray(R.array.quickspace_psa_random));
+        } else if (candidate == null) {
+            general = false;
+            candidate = pickPersonalityMessage(getPSAStr(hourOfDay));
         }
 
-        mPSAStr = getPSAStr(hourOfDay);
-
-        if (mPSAStr != null) {
-            mEventTitleSub = mPSAStr[getLuckyNumber(0, mPSAStr.length - 1)];
-            mIsQuickEvent = true;
-        } else {
-            mIsQuickEvent = false;
+        if (candidate != null) {
+            mLastPersonalityMessage = candidate;
+            mLastPersonalityHasIcon = general;
+        } else if (mLastPersonalityMessage == null) {
+            mLastPersonalityMessage = mResources.getString(R.string.quickspace_grt_general);
+            mLastPersonalityHasIcon = false;
         }
+
+        mEventTitleSub = mLastPersonalityMessage;
+        mEventSubIcon = mLastPersonalityHasIcon
+                ? ContextCompat.getDrawable(mAppContext, R.drawable.ic_quickspace_crdroid)
+                : null;
+        mIsQuickEvent = true;
+    }
+
+    /** Choose a nonblank, different note without retries or additional timers. */
+    private String pickPersonalityMessage(String[] messages) {
+        if (messages == null || messages.length == 0) return null;
+
+        String selected = null;
+        int eligible = 0;
+        for (String message : messages) {
+            if (message == null || message.trim().isEmpty()
+                    || message.equals(mLastPersonalityMessage)) {
+                continue;
+            }
+            // Reservoir sampling gives each valid entry an equal chance.
+            if (getLuckyNumber(++eligible - 1) == 0) selected = message;
+        }
+        return selected;
     }
 
     private String[] getPSAStr(int hour) {
@@ -297,7 +320,8 @@ public class QuickEventsController {
         mEventTitleSub = null;
         mGreetings = null;
         mClockExt = null;
-        mPSAStr = null;
+        mLastPersonalityMessage = null;
+        mLastPersonalityHasIcon = false;
         mNowPlayingTitle = null;
         mNowPlayingArtist = null;
         mCachedPSAMap.clear();
