@@ -133,7 +133,11 @@ public final class HomeUnlockRevealController
     @Override
     public void playUnlockAnimation(boolean unlocked, long duration, long startDelay) {
         MAIN_EXECUTOR.execute(() -> {
-            if (!isEnabled() || !mPrepared || !mWorkspaceAnimation.isPrepared()) {
+            if (!isEnabled()) {
+                cancel();
+                return;
+            }
+            if (!mPrepared || !mWorkspaceAnimation.isPrepared()) {
                 cancel();
                 playClockOnly(unlocked);
                 return;

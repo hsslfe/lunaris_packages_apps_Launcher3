@@ -421,6 +421,10 @@ public final class HomeUnlockReveal
         double landingTime(float tolerance) {
             return mSpring.landingTime(tolerance);
         }
+
+        double landingTime(float tolerance) {
+            return mSpring.landingTime(tolerance);
+        }
     }
 
     private static class LayoutState {
