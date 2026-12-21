@@ -84,6 +84,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     private final Path mBlurPath = new Path();
     private final RectF mBlurPathBounds = new RectF();
     private float mBlurPathScale = Float.NaN;
+    private float mBlurCornerRadius;
     private ShapeDelegate mBlurPathShape;
     private int mBlurPathSpanX;
     private int mBlurPathSpanY;
@@ -487,7 +488,13 @@ public class PreviewBackground extends DelegatedCellDrawing {
                 || mBlurPathCircularExpanded != mCircularExpandedFolders
                 || !mBlurPathBounds.equals(bounds)) {
             mBlurPath.reset();
-            addShapeToPathInBounds(mBlurPath, bounds, mScale);
+            mBlurCornerRadius = getCornerRadius(shape, bounds, mScale);
+            if (shape instanceof ShapeDelegate.RoundedSquare) {
+                mBlurPath.addRoundRect(bounds, mBlurCornerRadius, mBlurCornerRadius,
+                        Path.Direction.CW);
+            } else {
+                shape.addToPathInBounds(mBlurPath, bounds);
+            }
             mBlurPathShape = shape;
             mBlurPathScale = mScale;
             mBlurPathSpanX = mSpanX;
@@ -496,7 +503,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
             mBlurPathCircularExpanded = mCircularExpandedFolders;
             mBlurPathBounds.set(bounds);
         }
-        return icon.drawPreviewBlur(canvas, bounds, mBlurPath, getDrawnCornerRadius());
+        return icon.drawPreviewBlur(canvas, bounds, mBlurPath, mBlurCornerRadius);
     }
 
     void drawBackground(Canvas canvas, boolean drewBlur) {
