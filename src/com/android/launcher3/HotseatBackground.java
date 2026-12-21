@@ -6,6 +6,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -21,6 +22,7 @@ public final class HotseatBackground {
     private final Paint mStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mStrokeBounds = new RectF();
     private final Rect mBounds = new Rect();
+    private final Matrix mShaderOffset = new Matrix();
     private boolean mGlass;
     private boolean mGradient;
     private boolean mDefaultFill;
@@ -89,18 +91,28 @@ public final class HotseatBackground {
 
     private void prepare(Rect bounds) {
         if (mBounds.equals(bounds)) return;
+        boolean resized = mBounds.width() != bounds.width() || mBounds.height() != bounds.height();
         mBounds.set(bounds);
         mStrokeBounds.set(bounds);
         float inset = mStroke.getStrokeWidth() / 2f;
         mStrokeBounds.inset(inset, inset);
+        // Moving a pill during a reorder only changes the shader origin.
+        if (resized) rebuildGradients(bounds.width(), bounds.height());
+        if (mGlass || mGradient) {
+            mShaderOffset.setTranslate(bounds.left, bounds.top);
+            if (mGlass) mFill.getShader().setLocalMatrix(mShaderOffset);
+            if (mGradient) mStroke.getShader().setLocalMatrix(mShaderOffset);
+        }
+    }
+
+    private void rebuildGradients(int width, int height) {
         int fill = mFill.getColor() | 0xff000000;
         int stroke = mStroke.getColor() | 0xff000000;
-        mFill.setShader(mGlass ? new LinearGradient(0, bounds.top, 0, bounds.bottom,
+        mFill.setShader(mGlass ? new LinearGradient(0, 0, 0, height,
                 new int[] {ColorUtils.blendARGB(fill, Color.WHITE, .24f), fill,
                         ColorUtils.blendARGB(fill, Color.BLACK, .20f)},
                 new float[] {0f, .39f, 1f}, Shader.TileMode.CLAMP) : null);
-        mStroke.setShader(mGradient ? new LinearGradient(bounds.left, bounds.top,
-                bounds.right, bounds.bottom,
+        mStroke.setShader(mGradient ? new LinearGradient(0, 0, width, height,
                 new int[] {ColorUtils.blendARGB(stroke, Color.WHITE, .30f), stroke,
                         ColorUtils.blendARGB(stroke, Color.BLACK, .35f)},
                 null, Shader.TileMode.CLAMP) : null);
@@ -112,15 +124,18 @@ public final class HotseatBackground {
 
     public void draw(Canvas canvas, Rect bounds, float radius, float alpha, boolean tintOverride) {
         if (bounds.isEmpty()) return;
+        int fillAlpha = tintOverride && mDefaultFill ? 0 : Math.round(alpha * mFillAlpha);
+        int strokeAlpha = tintOverride && mDefaultRim ? 0 : Math.round(alpha * mStrokeAlpha);
+        if (fillAlpha == 0 && strokeAlpha == 0) return;
         prepare(bounds);
-        if (mFillAlpha > 0 && !(tintOverride && mDefaultFill)) {
-            mFill.setAlpha(Math.round(alpha * mFillAlpha));
+        if (fillAlpha > 0) {
+            mFill.setAlpha(fillAlpha);
             canvas.drawRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
                     radius, radius, mFill);
         }
-        if (mStrokeAlpha > 0 && !(tintOverride && mDefaultRim)) {
+        if (strokeAlpha > 0) {
             float r = Math.max(0f, radius - mStroke.getStrokeWidth() / 2f);
-            mStroke.setAlpha(Math.round(alpha * mStrokeAlpha));
+            mStroke.setAlpha(strokeAlpha);
             canvas.drawRoundRect(mStrokeBounds, r, r, mStroke);
         }
     }
