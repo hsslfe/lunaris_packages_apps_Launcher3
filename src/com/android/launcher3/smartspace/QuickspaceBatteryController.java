@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.LocaleList;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.View;
@@ -15,6 +16,7 @@ import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /** Supplies the Voltage Quickspace battery row while the workspace is visible. */
@@ -23,6 +25,8 @@ public final class QuickspaceBatteryController {
     private final Runnable mChanged;
     private final SmartspaceBluetoothController mBluetooth;
     private String mPhoneText;
+    private String mPhoneName;
+    private LocaleList mPhoneLocales;
     private List<SmartspaceCard> mAccessories = List.of();
     private String mSelectedId;
     private int mPhoneLevel = -1;
@@ -31,15 +35,23 @@ public final class QuickspaceBatteryController {
     private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (!mStarted) return;
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int percent = level >= 0 && scale > 0
+                    ? Math.min(100, Math.round(100f * level / scale)) : -1;
             String name = Settings.Global.getString(context.getContentResolver(),
                     Settings.Global.DEVICE_NAME);
-            mPhoneLevel = level >= 0 && scale > 0 ? Math.min(100, Math.round(100f * level / scale)) : -1;
-            mPhoneText = mPhoneLevel >= 0 ? context.getString(
-                    R.string.quickspace_vertical_battery_value,
-                    TextUtils.isEmpty(name) ? Build.MODEL : name, mPhoneLevel)
-                    : null;
+            if (TextUtils.isEmpty(name)) name = Build.MODEL;
+            LocaleList locales = context.getResources().getConfiguration().getLocales();
+            if (percent == mPhoneLevel && TextUtils.equals(name, mPhoneName)
+                    && locales.equals(mPhoneLocales)) return;
+
+            mPhoneName = name;
+            mPhoneLocales = locales;
+            mPhoneLevel = percent;
+            mPhoneText = percent >= 0 ? context.getString(
+                    R.string.quickspace_vertical_battery_value, name, percent) : null;
             mChanged.run();
         }
     };
@@ -48,11 +60,25 @@ public final class QuickspaceBatteryController {
         mContext = context.getApplicationContext();
         mChanged = changed;
         mBluetooth = new SmartspaceBluetoothController(mContext, cards -> {
+            if (!mStarted) return;
+            List<SmartspaceCard> previous = mAccessories;
             mAccessories = cards.stream().filter(card -> !TextUtils.isEmpty(card.details))
                     .collect(Collectors.toList());
             if (mSelectedId != null && selectedAccessory() == null) mSelectedId = null;
-            mChanged.run();
+            // Keep fresh click actions even when the displayed rows have not changed.
+            if (!sameRows(previous, mAccessories)) mChanged.run();
         });
+    }
+
+    private static boolean sameRows(List<SmartspaceCard> oldRows, List<SmartspaceCard> newRows) {
+        if (oldRows.size() != newRows.size()) return false;
+        for (int i = 0; i < oldRows.size(); i++) {
+            SmartspaceCard a = oldRows.get(i);
+            SmartspaceCard b = newRows.get(i);
+            if (!Objects.equals(a.id, b.id) || !Objects.equals(a.title, b.title)
+                    || !Objects.equals(a.details, b.details)) return false;
+        }
+        return true;
     }
 
     public void onResume() {
@@ -71,6 +97,8 @@ public final class QuickspaceBatteryController {
         mSelectedId = null;
         mPhoneLevel = -1;
         mPhoneText = null;
+        mPhoneName = null;
+        mPhoneLocales = null;
     }
 
     public String getText() {
