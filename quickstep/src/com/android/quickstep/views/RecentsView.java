@@ -7190,24 +7190,25 @@ public abstract class RecentsView<
         RecentsPagedOrientationHandler orientation = getPagedOrientationHandler();
         boolean hasScroll = isPageScrollsInitialized()
                 && index >= 0 && index < mPageScrolls.length;
-        float distance = hasScroll
+        boolean canShowOutline = mTaskOutlineEnabled && progress > 0f && hasScroll
+                && (!showAsGrid() || index == getCurrentPage());
+        boolean updateStyle = custom || taskView.getRecentsScale() != 1f
+                || taskView.getRecentsPrimaryTranslation() != 0f;
+        float distance = hasScroll && (updateStyle || canShowOutline)
                 ? mPageScrolls[index] - orientation.getPrimaryScroll(this)
-                        + taskView.getPrimaryDismissTranslationProperty().get(taskView)
+                        + taskView.getPrimaryDismissTranslation()
                 : 0f;
         if (mTaskOutlineEnabled) {
-            float size = orientation.getPrimarySize(taskView);
             float edge = 0f;
-            if (hasScroll && size > 0f && (!showAsGrid() || index == getCurrentPage())) {
+            float size = canShowOutline ? orientation.getPrimarySize(taskView) : 0f;
+            if (size > 0f) {
                 edge = Math.max(0f, 1f - Math.abs(distance) / (size * 0.5f));
                 edge *= progress;
             }
             taskView.setTaskOutline(edge, mTaskOutlineColor, mTaskOutlineWidthDp,
                     mTaskEdgeOutline);
         }
-        if (!custom && taskView.getRecentsScale() == 1f
-                && taskView.getRecentsPrimaryTranslation() == 0f) {
-            return;
-        }
+        if (!updateStyle) return;
         mTaskStyle.update(mRecentsStyle, distance, orientation.getPrimarySize(taskView),
                 mPageSpacing, custom && hasScroll ? progress : 0f, mIsRtl);
         taskView.setRecentsScale(mTaskStyle.scale);
