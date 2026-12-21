@@ -157,7 +157,7 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
             return;
         }
         // Metadata lookups and sorting run off the UI thread, once per coalesced rebuild.
-        AppCategoryEngine.clearCache();
+        AppCategoryEngine categories = new AppCategoryEngine(mContext);
         List<AppInfo> allApps = new ArrayList<>(rawApps.length);
         for (AppInfo app : rawApps) {
             if (app != null && app.componentName != null) {
@@ -175,7 +175,7 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
                 postCategories(generation, List.of(), List.of());
                 return;
             }
-            AppCategory category = AppCategoryEngine.getCategoryForApp(mContext, app);
+            AppCategory category = categories.getCategoryForApp(app);
             List<AppInfo> list = map.get(category);
             if (list != null) {
                 list.add(app);
