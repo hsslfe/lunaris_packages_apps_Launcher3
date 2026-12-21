@@ -257,6 +257,9 @@ constructor(
                 SPLIT_SELECT_TRANSLATION_Y,
             )
 
+    val primaryDismissTranslation: Float
+        get() = pagedOrientationHandler.getPrimaryValue(dismissTranslationX, dismissTranslationY)
+
     val primaryDismissTranslationProperty: FloatProperty<TaskView>
         get() =
             pagedOrientationHandler.getPrimaryValue(DISMISS_TRANSLATION_X, DISMISS_TRANSLATION_Y)
@@ -770,21 +773,24 @@ constructor(
     fun setTaskOutline(alpha: Float, color: Int, widthDp: Int, edgesOnly: Boolean) {
         if (taskOutlineAlpha == alpha && taskOutlineColor == color &&
             taskOutlineWidthDp == widthDp && taskEdgeOutline == edgesOnly) return
+        val redraw = taskOutlineAlpha > 0f || alpha > 0f
         if (!edgesOnly || taskOutlineColor != color) edgeGradient = null
         taskEdgeOutline = edgesOnly
         taskOutlineAlpha = alpha
         taskOutlineColor = color
         taskOutlineWidthDp = widthDp
-        invalidate()
+        if (redraw) invalidate()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         if (taskOutlineAlpha <= 0f || thumbnailBounds.isEmpty) return
+        val alpha = (Color.alpha(taskOutlineColor) * taskOutlineAlpha).toInt()
+        if (alpha == 0) return
         val paint = taskOutlinePaint
         paint.strokeWidth = taskOutlineWidthDp * resources.displayMetrics.density
         paint.color = taskOutlineColor
-        paint.alpha = (Color.alpha(taskOutlineColor) * taskOutlineAlpha).toInt()
+        paint.alpha = alpha
         paint.shader = if (taskEdgeOutline) getEdgeGradient(paint.strokeWidth) else null
         val inset = paint.strokeWidth / 2f
         val radius = (thumbnailFullscreenParams.currentCornerRadius - inset).coerceAtLeast(0f)
