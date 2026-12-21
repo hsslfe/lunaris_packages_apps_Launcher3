@@ -37,6 +37,9 @@ public class OverviewActionTextButton extends Button {
     }
 
     void setActionStroke(int width, int color) {
+        if (mBorder.getStrokeWidth() == width && (width == 0 || mBorder.getColor() == color)) {
+            return;
+        }
         mBorder.setStrokeWidth(width);
         mBorder.setColor(color);
         invalidate();
