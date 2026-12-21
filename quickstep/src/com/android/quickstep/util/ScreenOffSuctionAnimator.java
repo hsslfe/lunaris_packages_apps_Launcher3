@@ -1072,29 +1072,29 @@ public final class ScreenOffSuctionAnimator {
         }
     }
 
-    private final class SuctionView extends View {
+    /** The snapshot and tap position stay fixed while the overlay animates. */
+    private abstract static class ScreenEffectView extends View {
+        final RuntimeShader mShader;
+        final Paint mPaint = new Paint();
+        float mProgress;
 
         private final Bitmap mContent;
         private final float mRawX;
         private final float mRawY;
-        private final int mLayer;
-        private final RuntimeShader mShader = new RuntimeShader(SHADER);
         private final BitmapShader mBitmapShader;
-        private final Paint mPaint = new Paint();
         private final Matrix mMatrix = new Matrix();
         private final int[] mLocation = new int[2];
-        private final float mCorner;
+        private int mWidth;
+        private int mHeight;
+        private int mScreenX;
+        private int mScreenY;
 
-        private float mProgress;
-        private float mBlur;
-
-        SuctionView(Context context, Bitmap content, float rawX, float rawY, int layer) {
+        ScreenEffectView(Context context, Bitmap content, float rawX, float rawY, String source) {
             super(context);
             mContent = content;
             mRawX = rawX;
             mRawY = rawY;
-            mLayer = layer;
-            mCorner = QuickStepContract.getWindowCornerRadius(context);
+            mShader = new RuntimeShader(source);
             mBitmapShader = new BitmapShader(content, Shader.TileMode.CLAMP,
                     Shader.TileMode.CLAMP);
             mBitmapShader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
@@ -1102,7 +1102,61 @@ public final class ScreenOffSuctionAnimator {
         }
 
         void setProgress(float progress) {
+            if (mProgress == progress) return;
             mProgress = progress;
+            invalidate();
+        }
+
+        @Override
+        protected final void onDraw(@NonNull Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            getLocationOnScreen(mLocation);
+            boolean resized = mWidth != w || mHeight != h;
+            if (resized) {
+                mWidth = w;
+                mHeight = h;
+                mMatrix.setScale((float) w / mContent.getWidth(), (float) h / mContent.getHeight());
+                mBitmapShader.setLocalMatrix(mMatrix);
+                mShader.setInputShader("uContent", mBitmapShader);
+                mShader.setFloatUniform("uSize", w, h);
+            }
+            if (resized || mScreenX != mLocation[0] || mScreenY != mLocation[1]) {
+                mScreenX = mLocation[0];
+                mScreenY = mLocation[1];
+                float cx = Math.max(0f, Math.min(w, mRawX - mScreenX));
+                float cy = Math.max(0f, Math.min(h, mRawY - mScreenY));
+                mShader.setFloatUniform("uCenter", cx, cy);
+                updateGeometry(w, h, cx, cy);
+            }
+            drawFrame(canvas, Math.min(w, h), mProgress);
+        }
+
+        abstract void updateGeometry(int w, int h, float cx, float cy);
+        abstract void drawFrame(Canvas canvas, float minDim, float t);
+    }
+
+    private final class SuctionView extends ScreenEffectView {
+        private final int mLayer;
+        private final float mCorner;
+        private float mHalfDiagonal;
+        private float mBlur;
+
+        SuctionView(Context context, Bitmap content, float rawX, float rawY, int layer) {
+            super(context, content, rawX, rawY, SHADER);
+            mLayer = layer;
+            mCorner = QuickStepContract.getWindowCornerRadius(context);
+            mShader.setFloatUniform("uLayer", layer);
+            mShader.setFloatUniform("uStreak", 0f);
+            mShader.setFloatUniform("uGrainSize", Math.max(1f, Math.round(GRAIN_DP * mDensity)));
+            mShader.setFloatUniform("uGrainDensity", GRAIN_DENSITY);
+        }
+
+        @Override
+        void setProgress(float progress) {
+            if (mProgress == progress) return;
+            super.setProgress(progress);
             final float blur;
             if (mLayer == LAYER_HALO) {
                 blur = HALO_BLUR_DP * mDensity * smootherstep(0.05f, 0.85f, progress);
@@ -1116,43 +1170,29 @@ public final class ScreenOffSuctionAnimator {
                 setRenderEffect(blur < 0.5f ? null
                         : RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL));
             }
-            invalidate();
         }
 
         @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            final int w = getWidth();
-            final int h = getHeight();
-            if (w <= 0 || h <= 0) {
-                return;
-            }
-            mMatrix.setScale((float) w / mContent.getWidth(), (float) h / mContent.getHeight());
-            mBitmapShader.setLocalMatrix(mMatrix);
-            mShader.setInputShader("uContent", mBitmapShader);
+        void updateGeometry(int w, int h, float cx, float cy) {
+            mHalfDiagonal = (float) Math.hypot(w, h) * 0.5f + 2f;
+            mShader.setFloatUniform("uReach", Math.max(1f, farthest(cx, cy, w, h)));
+        }
 
-            getLocationOnScreen(mLocation);
-            final float cx = Math.max(0f, Math.min(w, mRawX - mLocation[0]));
-            final float cy = Math.max(0f, Math.min(h, mRawY - mLocation[1]));
-            final float reach = Math.max(1f, Math.max(
-                    Math.max((float) Math.hypot(cx, cy), (float) Math.hypot(w - cx, cy)),
-                    Math.max((float) Math.hypot(cx, h - cy), (float) Math.hypot(w - cx, h - cy))));
-
-            final float t = mProgress;
-            final float collapse = COLLAPSE.getInterpolation(t);
-            final float speed = velocity(t) / mPeakVelocity;
-            final float minDim = Math.min(w, h);
-            final float halfDiagonal = (float) Math.hypot(w, h) * 0.5f + 2f;
-            final float corner = Math.min(mCorner, minDim * 0.5f);
+        @Override
+        void drawFrame(Canvas canvas, float minDim, float t) {
             final float edge = smootherstep(0.03f, 0.6f, t);
-
-            mShader.setFloatUniform("uSize", w, h);
-            mShader.setFloatUniform("uCenter", cx, cy);
-            mShader.setFloatUniform("uReach", reach);
+            // The grain shader returns transparent black throughout this interval.
+            if (mLayer == LAYER_GRAIN && edge < 0.001f) return;
+            final float collapse = COLLAPSE.getInterpolation(t);
+            final float corner = Math.min(mCorner, minDim * 0.5f);
             mShader.setFloatUniform("uCollapse", collapse);
             mShader.setFloatUniform("uPinch", PINCH * smootherstep(0f, 0.6f, t));
             mShader.setFloatUniform("uTwist", TWIST * collapse * collapse);
             final boolean core = mLayer == LAYER_CORE;
-            mShader.setFloatUniform("uStreak", core && t > 0f ? STREAK * minDim * speed : 0f);
+            if (core) {
+                float speed = velocity(t) / mPeakVelocity;
+                mShader.setFloatUniform("uStreak", t > 0f ? STREAK * minDim * speed : 0f);
+            }
             mShader.setFloatUniform("uFade",
                     (float) Math.sqrt(smootherstep(0f, 1f, 1f - collapse)));
             mShader.setFloatUniform("uDepth", DEPTH * collapse);
@@ -1161,103 +1201,72 @@ public final class ScreenOffSuctionAnimator {
                     * (1f + 4f * collapse));
             mShader.setFloatUniform("uRound",
                     corner + (minDim * 0.5f - corner) * smootherstep(0.05f, 0.6f, t));
-            mShader.setFloatUniform("uRadius", halfDiagonal
-                    + (END_RADIUS * minDim - halfDiagonal) * smootherstep(0f, 0.6f, t));
+            mShader.setFloatUniform("uRadius", mHalfDiagonal
+                    + (END_RADIUS * minDim - mHalfDiagonal) * smootherstep(0f, 0.6f, t));
             mShader.setFloatUniform("uBlend", 1f + EDGE_BLEND * minDim * smootherstep(0f, 0.5f, t));
             mShader.setFloatUniform("uSoft", EDGE_SOFTNESS * minDim * edge);
             mShader.setFloatUniform("uInset", core ? CORE_INSET * minDim * edge : 0f);
-            mShader.setFloatUniform("uLayer", mLayer);
-            mShader.setFloatUniform("uGrain", mLayer == LAYER_GRAIN ? edge : 0f);
-            mShader.setFloatUniform("uGrainSize", Math.max(1f, Math.round(GRAIN_DP * mDensity)));
-            mShader.setFloatUniform("uGrainDensity", GRAIN_DENSITY);
-            mShader.setFloatUniform("uTime", t * DURATION_MS / 1000f);
-            mShader.setFloatUniform("uDrift", GRAIN_DRIFT * minDim * collapse);
+            if (mLayer == LAYER_GRAIN) {
+                mShader.setFloatUniform("uGrain", edge);
+                mShader.setFloatUniform("uTime", t * DURATION_MS / 1000f);
+                mShader.setFloatUniform("uDrift", GRAIN_DRIFT * minDim * collapse);
+            }
             canvas.drawPaint(mPaint);
         }
     }
 
-    private final class EffectView extends View {
-
-        private final Bitmap mContent;
-        private final float mRawX;
-        private final float mRawY;
+    private final class EffectView extends ScreenEffectView {
         private final int mStyle;
-        private final RuntimeShader mShader;
-        private final BitmapShader mBitmapShader;
-        private final Paint mPaint = new Paint();
-        private final Matrix mMatrix = new Matrix();
-        private final int[] mLocation = new int[2];
-
-        private float mProgress;
+        private float mReach;
+        private float mPeelStart;
+        private float mPeelDistance;
 
         EffectView(Context context, Bitmap content, float rawX, float rawY, int style,
                 int accent) {
-            super(context);
-            mContent = content;
-            mRawX = rawX;
-            mRawY = rawY;
+            super(context, content, rawX, rawY, shaderFor(style));
             mStyle = style;
-            mShader = new RuntimeShader(shaderFor(style));
             mShader.setColorUniform("uAccent", accent);
-            mBitmapShader = new BitmapShader(content, Shader.TileMode.CLAMP,
-                    Shader.TileMode.CLAMP);
-            mBitmapShader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
-            mPaint.setShader(mShader);
-        }
-
-        void setProgress(float progress) {
-            mProgress = progress;
-            invalidate();
         }
 
         @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            final int w = getWidth();
-            final int h = getHeight();
-            if (w <= 0 || h <= 0) {
-                return;
+        void updateGeometry(int w, int h, float cx, float cy) {
+            float minDim = Math.min(w, h);
+            if (mStyle != STYLE_PULSE) mShader.setFloatUniform("uMinDim", minDim);
+            if (mStyle == STYLE_BURN) return;
+            mReach = Math.max(1f, farthest(cx, cy, w, h));
+            if (mStyle == STYLE_PULSE) return;
+            mShader.setFloatUniform("uReach", mReach);
+            if (mStyle == STYLE_PEEL) {
+                float cornerX = cx < w * 0.5f ? w : 0f;
+                float cornerY = cy < h * 0.5f ? h : 0f;
+                float dx = w - 2f * cornerX;
+                float dy = h - 2f * cornerY;
+                float span = Math.max(1f, (float) Math.hypot(dx, dy));
+                float radius = Math.max(2f, PEEL_RADIUS * minDim);
+                mPeelStart = -2.5f * radius - 1f;
+                mPeelDistance = span + radius + 1f - mPeelStart;
+                mShader.setFloatUniform("uCorner", cornerX, cornerY);
+                mShader.setFloatUniform("uDir", dx / span, dy / span);
+                mShader.setFloatUniform("uRadius", radius);
             }
-            mMatrix.setScale((float) w / mContent.getWidth(), (float) h / mContent.getHeight());
-            mBitmapShader.setLocalMatrix(mMatrix);
-            mShader.setInputShader("uContent", mBitmapShader);
+        }
 
-            getLocationOnScreen(mLocation);
-            final float cx = Math.max(0f, Math.min(w, mRawX - mLocation[0]));
-            final float cy = Math.max(0f, Math.min(h, mRawY - mLocation[1]));
-            final float minDim = Math.min(w, h);
-            final float t = mProgress;
-
-            mShader.setFloatUniform("uSize", w, h);
-            mShader.setFloatUniform("uCenter", cx, cy);
+        @Override
+        void drawFrame(Canvas canvas, float minDim, float t) {
             if (mStyle == STYLE_BURN) {
-                mShader.setFloatUniform("uMinDim", minDim);
                 mShader.setFloatUniform("uFront",
                         BURN_FRONT_START + (BURN_FRONT_END - BURN_FRONT_START) * t);
                 mShader.setFloatUniform("uTime", t * BURN_DURATION_MS / 1000f);
             } else if (mStyle != STYLE_PULSE) {
-                final float reach = Math.max(1f, farthest(cx, cy, w, h));
-                mShader.setFloatUniform("uMinDim", minDim);
-                mShader.setFloatUniform("uReach", reach);
                 mShader.setFloatUniform("uT", t);
                 if (mStyle == STYLE_PEEL) {
-                    final float cornerX = cx < w * 0.5f ? w : 0f;
-                    final float cornerY = cy < h * 0.5f ? h : 0f;
-                    final float dx = w - 2f * cornerX;
-                    final float dy = h - 2f * cornerY;
-                    final float span = Math.max(1f, (float) Math.hypot(dx, dy));
-                    final float radius = Math.max(2f, PEEL_RADIUS * minDim);
-                    final float start = -2.5f * radius - 1f;
-                    mShader.setFloatUniform("uCorner", cornerX, cornerY);
-                    mShader.setFloatUniform("uDir", dx / span, dy / span);
-                    mShader.setFloatUniform("uRadius", radius);
-                    mShader.setFloatUniform("uFront", start + (span + radius + 1f - start) * t);
+                    mShader.setFloatUniform("uFront", mPeelStart + mPeelDistance * t);
                 }
             } else {
-                final float reach = Math.max(1f, farthest(cx, cy, w, h));
                 final float width = Math.max(1f,
                         (PULSE_WIDTH_START + PULSE_WIDTH_GROWTH * t) * minDim);
                 final float radius = -2f * width
-                        + (reach + 10f * width) * PULSE_CURVE.getInterpolation(t);
+                        + (mReach + 10f * width) * PULSE_CURVE.getInterpolation(t);
                 mShader.setFloatUniform("uRadius", radius);
                 mShader.setFloatUniform("uWidth", width);
                 mShader.setFloatUniform("uBend", PULSE_BEND * minDim * (1f - 0.5f * t)
