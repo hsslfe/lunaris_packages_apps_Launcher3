@@ -1451,8 +1451,9 @@ public abstract class RecentsView<
     }
 
     private void clearAndRecycleTaskView(TaskView taskView) {
-        for (int i : taskView.getTaskIds()) {
-            mHasVisibleTaskData.delete(i);
+        List<TaskContainer> containers = taskView.getTaskContainers();
+        for (int i = 0; i < containers.size(); i++) {
+            mHasVisibleTaskData.delete(containers.get(i).getTask().key.id);
         }
         if (taskView instanceof GroupedTaskView) {
             mGroupedTaskViewPool.recycle((GroupedTaskView) taskView);
@@ -2412,8 +2413,7 @@ public abstract class RecentsView<
 
     public void resetTaskVisuals() {
         for (TaskView taskView : getTaskViews()) {
-            if (Arrays.stream(taskView.getTaskIds()).noneMatch(
-                    taskId -> taskId == mIgnoreResetTaskId)) {
+            if (!taskView.containsTaskId(mIgnoreResetTaskId)) {
                 resetTaskVisuals(taskView);
             }
         }
@@ -7228,32 +7228,31 @@ public abstract class RecentsView<
             return;
         }
         for (TaskView taskView : getTaskViews()) {
-            for (int taskId : taskView.getTaskIds()) {
-                if (targets.findTask(taskId) != null) {
-                    updateTaskRecentsStyle(taskView);
-                    simulator.setRecentsStyleTransform(
-                            taskView.getRecentsScale(), taskView.getRecentsPrimaryTranslation());
-                    return;
-                }
+            if (hasRemoteTarget(taskView, targets)) {
+                updateTaskRecentsStyle(taskView);
+                simulator.setRecentsStyleTransform(
+                        taskView.getRecentsScale(), taskView.getRecentsPrimaryTranslation());
+                return;
             }
         }
     }
 
-    private void updateLiveTileRecentsStyle(TaskView taskView) {
-        if (mRemoteTargetHandles == null) {
-            return;
+    private static boolean hasRemoteTarget(TaskView taskView, RemoteAnimationTargets targets) {
+        // getTaskIds() builds a list and copies it to an array on each animation frame.
+        List<TaskContainer> containers = taskView.getTaskContainers();
+        for (int i = 0; i < containers.size(); i++) {
+            if (targets.findTask(containers.get(i).getTask().key.id) != null) return true;
         }
+        return false;
+    }
+
+    private void updateLiveTileRecentsStyle(TaskView taskView) {
+        if (mRemoteTargetHandles == null) return;
         for (RemoteTargetHandle handle : mRemoteTargetHandles) {
             RemoteAnimationTargets targets = handle.getTransformParams().getTargetSet();
-            if (targets == null) {
-                continue;
-            }
-            for (int taskId : taskView.getTaskIds()) {
-                if (targets.findTask(taskId) != null) {
-                    handle.getTaskViewSimulator().setRecentsStyleTransform(
-                            taskView.getRecentsScale(), taskView.getRecentsPrimaryTranslation());
-                    break;
-                }
+            if (targets != null && hasRemoteTarget(taskView, targets)) {
+                handle.getTaskViewSimulator().setRecentsStyleTransform(
+                        taskView.getRecentsScale(), taskView.getRecentsPrimaryTranslation());
             }
         }
     }
