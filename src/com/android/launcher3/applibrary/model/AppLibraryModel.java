@@ -53,6 +53,9 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
     private volatile boolean mDestroyed;
     private List<AppInfo> mAllAppsList = Collections.emptyList();
     private List<AppCategoryGroup> mCategoryGroups = Collections.emptyList();
+    private Locale mSearchLocale;
+    private String[] mSearchTitles;
+    private String[] mLowercaseTitles;
 
     public AppLibraryModel(Context context, AllAppsStore appsStore) {
         this(context, appsStore, true);
@@ -90,8 +93,14 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
         }
     }
 
+    private void setAllApps(List<AppInfo> apps) {
+        mAllAppsList = apps;
+        mSearchTitles = null;
+        mLowercaseTitles = null;
+    }
+
     private void clearData() {
-        mAllAppsList = Collections.emptyList();
+        setAllApps(Collections.emptyList());
         mCategoryGroups = Collections.emptyList();
     }
 
@@ -219,7 +228,7 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
                         scheduleRebuild();
                         return;
                     }
-                    mAllAppsList = Collections.unmodifiableList(allApps);
+                    setAllApps(Collections.unmodifiableList(allApps));
                     mCategoryGroups = Collections.unmodifiableList(groups);
                     notifyListeners();
                 });
@@ -276,13 +285,25 @@ public class AppLibraryModel implements AllAppsStore.OnUpdateListener {
             return mAllAppsList;
         }
 
-        String lowerQuery = query.toLowerCase(Locale.getDefault()).trim();
+        Locale locale = Locale.getDefault();
+        String lowerQuery = query.toLowerCase(locale).trim();
+        int size = mAllAppsList.size();
+        if (mSearchTitles == null || !locale.equals(mSearchLocale)) {
+            mSearchLocale = locale;
+            mSearchTitles = new String[size];
+            mLowercaseTitles = new String[size];
+        }
+
         List<AppInfo> results = new ArrayList<>();
-        for (AppInfo app : mAllAppsList) {
-            if (app.title != null
-                    && app.title.toString().toLowerCase(Locale.getDefault()).contains(lowerQuery)) {
-                results.add(app);
+        for (int i = 0; i < size; i++) {
+            AppInfo app = mAllAppsList.get(i);
+            if (app.title == null) continue;
+            // A label can change in place before the next store snapshot arrives.
+            if (!TextUtils.equals(mSearchTitles[i], app.title)) {
+                mSearchTitles[i] = app.title.toString();
+                mLowercaseTitles[i] = mSearchTitles[i].toLowerCase(locale);
             }
+            if (mLowercaseTitles[i].contains(lowerQuery)) results.add(app);
         }
         return results;
     }
