@@ -109,6 +109,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     private boolean mIsVisibleToUser;
     private int mBlurDepth = 45;
     private boolean mTintOverrideActive;
+    private boolean mPillHasText;
     private final Consumer<Boolean> mCrossWindowBlurListener =
             this::onCrossWindowBlurEnabledChanged;
 
@@ -143,7 +144,8 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
         @Override
         public void afterTextChanged(Editable s) {
-            if (mUsePillSearchBar) {
+            // The icon, gravity and cursor only depend on whether the query is empty.
+            if (mUsePillSearchBar && mPillHasText != (s.length() > 0)) {
                 updateUniversalSearchDrawablesAndGravity();
             }
         }
@@ -185,8 +187,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         mBackdropBlur.setOnCustomizationChangedListener(() -> {
-            updateBlurState();
-            setUpPillSearchBackground(isUniversalSearchActive());
+            updateBlurState(true);
         });
         mBackdropBlur.onAttachedToWindow();
         mCrossWindowBlurEnabled = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
@@ -253,7 +254,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     private void updateBlurPreferences() {
         mBlurDepth = Math.max(0, LauncherPrefs.BLUR_DEPTH.get(getContext()));
         mBackdropBlur.setBlurRadiusPx(mBlurDepth);
-        updateBlurState();
+        updateBlurState(true);
     }
 
     private boolean isBlurAvailable() {
@@ -269,12 +270,16 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     }
 
     private void updateBlurState() {
+        updateBlurState(false);
+    }
+
+    private void updateBlurState(boolean refreshBackground) {
         boolean enabled = mUsePillSearchBar && canDrawBlur();
         mBackdropBlur.setEnabled(enabled);
         boolean overrideTint = enabled && mBackdropBlur.isTintOverrideEnabled();
-        if (mTintOverrideActive != overrideTint) {
+        if (mTintOverrideActive != overrideTint || refreshBackground) {
             mTintOverrideActive = overrideTint;
-            setUpPillSearchBackground(isUniversalSearchActive());
+            if (mUsePillSearchBar) setUpPillSearchBackground(isUniversalSearchActive());
         }
         if (enabled) {
             mBackdropBlur.setSurfaceAlpha(Math.round(255f
@@ -296,10 +301,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
     @Override
     public void onUniversalSearchStateChanged(boolean active) {
-        if (mUsePillSearchBar) {
-            setUpPillSearchBackground(active);
-        }
-        updateBlurState();
+        updateBlurState(true);
         invalidate();
     }
 
@@ -322,6 +324,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
             }
         }
         boolean hasText = !TextUtils.isEmpty(getText());
+        mPillHasText = hasText;
         Drawable rightDrawable = hasText ? mClearIcon : mSpacerIcon;
         setCompoundDrawablesRelativeWithIntrinsicBounds(mSearchIcon, null, rightDrawable, null);
         setGravity(hasText ? (Gravity.START | Gravity.CENTER_VERTICAL) : Gravity.CENTER);
@@ -395,7 +398,6 @@ public class AppsSearchContainerLayout extends ExtendedEditText
         setTextSize(TypedValue.COMPLEX_UNIT_PX,
                 getResources().getDimension(R.dimen.compact_search_bar_text_size));
         setPaddingRelative(Utilities.dpToPx(12), getPaddingTop(), Utilities.dpToPx(12), getPaddingBottom());
-        setUpPillSearchBackground(isUniversalSearchActive());
     }
 
     private void updateLegacySearchBarStyle() {
