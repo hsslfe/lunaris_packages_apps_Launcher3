@@ -50,6 +50,7 @@ public final class HomeUnlockReveal
     private final ArrayMap<View, ViewState> mViews = new ArrayMap<>();
     private final ArrayMap<ViewGroup, ClippingState> mClipping = new ArrayMap<>();
     private final ArrayList<CellLayout> mPages = new ArrayList<>();
+    private final float[] mPosition = new float[2];
     private final ArrayMap<Float, SpringState> mItemSprings = new ArrayMap<>();
     private CosUnlockAnimationSpec mSpec;
     private SpringState mDockTranslation;
@@ -112,7 +113,8 @@ public final class HomeUnlockReveal
             for (CellLayout layout : mPages) columns += layout.getCountX();
         }
         int columnOffset = 0;
-        for (CellLayout layout : mPages) {
+        for (int page = 0; page < mPages.size(); page++) {
+            CellLayout layout = mPages.get(page);
             ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
             if (mTimelineFrozen) {
                 // Once playback starts, validate the frozen scene without modifying its geometry.
@@ -218,10 +220,11 @@ public final class HomeUnlockReveal
     }
 
     private float[] getPosition(View view, float x, float y) {
-        float[] position = {x, y};
+        mPosition[0] = x;
+        mPosition[1] = y;
         Utilities.getDescendantCoordRelativeToAncestor(
-                view, mLauncher.getDragLayer(), position, false);
-        return position;
+                view, mLauncher.getDragLayer(), mPosition, false);
+        return mPosition;
     }
 
     private void disableClipping(ViewGroup view) {
@@ -542,8 +545,15 @@ public final class HomeUnlockReveal
             float scale = spec.startScale + (1f - spec.startScale) * progress;
             float fit = getWidgetScaleRatio();
             setAlpha(progress);
-            mView.setScaleX(mScaleX * fit * scale);
-            mView.setScaleY(mScaleY * fit * scale);
+            float scaleX = mScaleX * fit * scale;
+            float scaleY = mScaleY * fit * scale;
+            if (mView.getScaleX() != scaleX) mView.setScaleX(scaleX);
+            if (mView.getScaleY() != scaleY) mView.setScaleY(scaleY);
+            // Faster springs can settle while slower icons are still moving.
+            if (progress == 1f && scale == 1f) {
+                setTranslation(0f, 0f);
+                return false;
+            }
             float pivotX = mScaleX * fit * (mView.getWidth() / 2f - mView.getPivotX());
             float pivotY = mScaleY * fit * (mView.getHeight() / 2f - mView.getPivotY());
             setTranslation(mItem.translationX * (1f - progress) + pivotX * (1f - scale),
