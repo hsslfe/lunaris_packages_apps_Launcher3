@@ -277,12 +277,15 @@ public final class HomeClockView extends SurfaceView
 
     private void refreshSettings() {
         mSettingsDirty = false;
+        if (Settings.Secure.getInt(getContext().getContentResolver(), ENABLED_SETTING, 0) == 0) {
+            mEnabled = false;
+            return;
+        }
         ResolveInfo home = getContext().getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
                 PackageManager.MATCH_DEFAULT_ONLY);
         mEnabled = home != null && home.activityInfo != null
                 && getContext().getPackageName().equals(home.activityInfo.packageName)
-                && Settings.Secure.getInt(getContext().getContentResolver(), ENABLED_SETTING, 0) != 0
                 && (Settings.Secure.getInt(getContext().getContentResolver(), STYLE_SETTING, 0) > 0
                         || Settings.Secure.getInt(getContext().getContentResolver(), DYNAMIC_SETTING, 0) != 0);
         mMainPageOnly = Settings.Secure.getInt(
@@ -376,14 +379,17 @@ public final class HomeClockView extends SurfaceView
     }
 
     private void updateClockAlpha() {
+        if (!mEnabled) return;
         Workspace<?> workspace = mLauncher.getWorkspace();
         View dragLayer = mLauncher.getDragLayer();
         float pageAlpha = 1f;
         boolean unlockEligible = true;
         boolean follows = workspace != null && dragLayer != null
                 && workspace.getParent() == dragLayer && dragLayer.getParent() == getParent();
-        mTransform.reset();
-        if (follows) {
+        // The offsets cancel when both ancestors are untransformed.
+        boolean transformed = follows && (!dragLayer.getMatrix().isIdentity()
+                || !workspace.getMatrix().isIdentity());
+        if (transformed) {
             mTransform.setTranslate(dragLayer.getLeft() - getLeft(), dragLayer.getTop() - getTop());
             mTransform.preConcat(dragLayer.getMatrix());
             mTransform.preTranslate(workspace.getLeft(), workspace.getTop());
@@ -403,7 +409,9 @@ public final class HomeClockView extends SurfaceView
                 if (mainPage == null || absProgress >= 1f) {
                     pageAlpha = 0f;
                 } else {
-                    float cosY = Math.abs((float) Math.cos(Math.toRadians(mainPage.getRotationY())));
+                    float rotationY = mainPage.getRotationY();
+                    float cosY = rotationY == 0f ? 1f
+                            : Math.abs((float) Math.cos(Math.toRadians(rotationY)));
                     float scaleX = mainPage.getScaleX() * cosY;
                     float scaleY = mainPage.getScaleY();
                     pageAlpha = mainPage.getAlpha();
@@ -418,7 +426,10 @@ public final class HomeClockView extends SurfaceView
                     }
                     if (scaleX < 0.01f || scaleY < 0.01f) {
                         pageAlpha = 0f;
-                    } else if (follows) {
+                    } else if (follows && (scaleX != 1f || scaleY != 1f
+                            || mainPage.getTranslationX() != 0f || mainPage.getTranslationY() != 0f
+                            || workspace.getScrollForPage(Workspace.DEFAULT_PAGE)
+                                    != workspace.getScrollX())) {
                         int mainScroll = workspace.getScrollForPage(Workspace.DEFAULT_PAGE);
                         float pageX = dragLayer.getLeft() + workspace.getLeft()
                                 + mainPage.getLeft() - mainScroll - getLeft();
@@ -430,12 +441,15 @@ public final class HomeClockView extends SurfaceView
                                         + mainScroll - workspace.getScrollX(),
                                 pageY + mainPage.getTranslationY());
                         mPageTransform.preTranslate(-pageX, -pageY);
-                        mTransform.preConcat(mPageTransform);
+                        if (transformed) mTransform.preConcat(mPageTransform);
+                        else mTransform.set(mPageTransform);
+                        transformed = true;
                     }
                 }
             }
         }
-        applyTransform();
+        if (transformed) applyTransform();
+        else resetPageTransform();
         float contentAlpha = (workspace == null ? 1f : workspace.getAlpha())
                 * (dragLayer == null ? 1f : dragLayer.getAlpha());
         float drawerAlpha = mDrawerOnSheet
