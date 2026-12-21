@@ -197,6 +197,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     static final class ActionOutline extends GradientDrawable {
         @Nullable private final Drawable mOriginalForeground;
+        private int mStrokeWidth = -1;
+        private int mStrokeColor;
 
         static boolean usesPreference(String key) {
             return LauncherPrefs.RECENTS_ACTION_OUTLINE.getSharedPrefKey().equals(key)
@@ -206,23 +208,42 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
         @Nullable
         static ActionOutline update(View button, @Nullable ActionOutline outline, int radiusRes) {
-            Context context = button.getContext();
-            boolean enabled = LauncherPrefs.RECENTS_ACTION_OUTLINE.get(context);
-            int width = enabled ? Math.round(LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH.get(context)
-                    * button.getResources().getDisplayMetrics().density) : 0;
-            int color = LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR.get(context);
+            return update(button, outline, radiusRes, new Stroke(button.getContext()));
+        }
+
+        private static final class Stroke {
+            final boolean enabled;
+            final int width;
+            final int color;
+
+            Stroke(Context context) {
+                enabled = LauncherPrefs.RECENTS_ACTION_OUTLINE.get(context);
+                width = enabled ? Math.round(LauncherPrefs.RECENTS_ACTION_OUTLINE_WIDTH.get(context)
+                        * context.getResources().getDisplayMetrics().density) : 0;
+                color = enabled ? LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR.get(context)
+                        : Color.TRANSPARENT;
+            }
+        }
+
+        @Nullable
+        private static ActionOutline update(View button, @Nullable ActionOutline outline,
+                int radiusRes, Stroke stroke) {
             if (button instanceof OverviewActionTextButton textButton) {
-                textButton.setActionStroke(width, color);
+                textButton.setActionStroke(stroke.width, stroke.color);
                 return null;
             }
-            if (!enabled) {
+            if (!stroke.enabled) {
                 if (outline != null) outline.removeFrom(button);
                 return null;
             }
             if (outline == null) {
                 outline = new ActionOutline(button, button.getResources().getDimension(radiusRes));
             }
-            outline.setStroke(width, color);
+            if (outline.mStrokeWidth != stroke.width || outline.mStrokeColor != stroke.color) {
+                outline.mStrokeWidth = stroke.width;
+                outline.mStrokeColor = stroke.color;
+                outline.setStroke(stroke.width, stroke.color);
+            }
             return outline;
         }
 
@@ -839,6 +860,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     }
 
     private void updateActionOutlines() {
+        ActionOutline.Stroke stroke = new ActionOutline.Stroke(getContext());
         for (int i = 0; i < OUTLINED_ACTION_IDS.length; i++) {
             int id = OUTLINED_ACTION_IDS[i];
             View button = findViewById(id);
@@ -846,7 +868,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             int radiusRes = mIsNewStyle && id == R.id.action_split
                     ? R.dimen.overview_actions_button_radius
                     : R.dimen.recents_clear_all_outline_radius;
-            mActionOutlines[i] = ActionOutline.update(button, mActionOutlines[i], radiusRes);
+            mActionOutlines[i] = ActionOutline.update(button, mActionOutlines[i], radiusRes, stroke);
         }
     }
 
@@ -1039,9 +1061,10 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         }
 
         LayoutParams actionParams = (LayoutParams) actionBar.getLayoutParams();
-        actionParams.setMargins(
-                actionParams.leftMargin, mDp.getOverviewProfile().getActionsTopMarginPx(),
-                actionParams.rightMargin, getBottomMargin());
+        int top = mDp.getOverviewProfile().getActionsTopMarginPx();
+        int bottom = getBottomMargin();
+        if (actionParams.topMargin == top && actionParams.bottomMargin == bottom) return;
+        actionParams.setMargins(actionParams.leftMargin, top, actionParams.rightMargin, bottom);
         actionBar.setLayoutParams(actionParams);
     }
 
