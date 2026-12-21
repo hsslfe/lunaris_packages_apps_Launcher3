@@ -68,7 +68,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
     private volatile OmniJawsClient.WeatherInfo mWeatherInfo;
     private volatile Drawable mConditionImage;
     private volatile boolean mOmniJawsEnabled;
-    private boolean mOmniRegistered = false;
+    private volatile boolean mOmniRegistered;
     private boolean mMediaRegistered = false;
     private volatile boolean mDestroyed = false;
 
@@ -116,11 +116,12 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
     private final Runnable mWeatherRunnable = new Runnable() {
             @Override
             public void run() {
-                if (mDestroyed) return;
+                if (mDestroyed || !mOmniRegistered) return;
                 try {
                     final OmniJawsClient client = mWeatherClient;
                     if (client == null) return;
                     final boolean enabled = client.isOmniJawsEnabled(mAppContext);
+                    if (mDestroyed || !mOmniRegistered || client != mWeatherClient) return;
                     mOmniJawsEnabled = enabled;
                     if (!enabled) {
                         mWeatherInfo = null;
@@ -129,7 +130,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
                         return;
                     }
                     client.queryWeather(mAppContext);
-                    if (mDestroyed || client != mWeatherClient) return;
+                    if (mDestroyed || !mOmniRegistered || client != mWeatherClient) return;
                     final OmniJawsClient.WeatherInfo info = client.getWeatherInfo();
                     mWeatherInfo = info;
                     if (info != null) {
@@ -356,7 +357,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
         }
     }
 
-    private void removeOmniIfRegistered() {
+    private void stopOmniUpdates() {
         try {
             if (mOmniRegistered && mWeatherClient != null) {
                 mWeatherClient.removeObserver(mAppContext, this);
@@ -366,6 +367,10 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
             Log.e(TAG, "Error removing OmniJaws observer", e);
         }
         mBgHandler.removeCallbacks(mWeatherRunnable);
+    }
+
+    private void removeOmniIfRegistered() {
+        stopOmniUpdates();
         mWeatherClient = null;
         mWeatherInfo = null;
         mConditionImage = null;
@@ -521,7 +526,10 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
             mHandler.removeCallbacks(mOnDataUpdatedRunnable);
         }
         
-        if (mProvider == WeatherProvider.SERAPHIX && mSeraphix != null) {
+        if (mProvider == WeatherProvider.OMNIJAWS) {
+            // Retain the last reading until resume fetches a fresh one.
+            stopOmniUpdates();
+        } else if (mProvider == WeatherProvider.SERAPHIX && mSeraphix != null) {
             try {
                 mSeraphix.pauseListening();
             } catch (Exception e) {
@@ -590,7 +598,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
 
     @Override
     public void weatherError(int errorReason) {
-        if (mDestroyed) return;
+        if (mDestroyed || !mOmniRegistered) return;
         
         Log.d(TAG, "weatherError " + errorReason);
         if (errorReason == OmniJawsClient.EXTRA_ERROR_DISABLED) {
@@ -615,7 +623,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
     }
 
     private void queryAndUpdateWeather() {
-        if (mDestroyed || mHandler == null) return;
+        if (mDestroyed || !mOmniRegistered || mHandler == null) return;
         
         mBgHandler.removeCallbacks(mWeatherRunnable);
         mBgHandler.post(mWeatherRunnable);
