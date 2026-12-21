@@ -38,6 +38,7 @@ import java.util.function.Predicate;
 public class UninstallDissolveView extends View {
     private static final int MAX_VIEWS = 12;
     private static final int MAX_PARTICLES = 6000;
+    private static final int PARTICLES_PER_BLOCK = 16;
     private static final int MIN_ALPHA = 24;
     private static final long DURATION = 1000;
     private static final float LIFE = 0.3f;
@@ -65,6 +66,8 @@ public class UninstallDissolveView extends View {
     private final float[] mVelocityX;
     private final float[] mVelocityY;
     private final float[] mStart;
+    private final float[] mFirstStart;
+    private final float[] mLastStart;
     private final float[] mSize;
     private final int[] mColor;
     private final int mCount;
@@ -148,6 +151,10 @@ public class UninstallDissolveView extends View {
             BubbleTextView icon) {
         int width = icon.getWidth();
         int height = icon.getHeight();
+        if (icon.getWindowVisibility() != VISIBLE) return null;
+        Rect iconSource = new Rect();
+        icon.getIconBounds(iconSource);
+        if (!iconSource.intersect(0, 0, width, height)) return null;
         Picture picture = new Picture();
         icon.draw(picture.beginRecording(width, height));
         picture.endRecording();
@@ -155,9 +162,6 @@ public class UninstallDissolveView extends View {
         Bitmap snapshot = hardware.copy(Bitmap.Config.ARGB_8888, false);
         hardware.recycle();
         if (snapshot == null) return null;
-        Rect iconSource = new Rect();
-        icon.getIconBounds(iconSource);
-        if (!iconSource.intersect(0, 0, width, height)) return null;
         DragLayer dragLayer = launcher.getDragLayer();
         Rect bounds = new Rect();
         float scale = dragLayer.getDescendantRectRelativeToSelf(icon, bounds);
@@ -232,6 +236,23 @@ public class UninstallDissolveView extends View {
             }
         }
         mCount = count;
+        // Nearby pixels usually dissolve together. Keep drawing in source order so
+        // overlapping particles blend exactly as they did before.
+        int blocks = (count + PARTICLES_PER_BLOCK - 1) / PARTICLES_PER_BLOCK;
+        mFirstStart = new float[blocks];
+        mLastStart = new float[blocks];
+        for (int block = 0; block < blocks; block++) {
+            int first = block * PARTICLES_PER_BLOCK;
+            int end = Math.min(count, first + PARTICLES_PER_BLOCK);
+            float min = mStart[first];
+            float max = min;
+            for (int i = first + 1; i < end; i++) {
+                min = Math.min(min, mStart[i]);
+                max = Math.max(max, mStart[i]);
+            }
+            mFirstStart[block] = min;
+            mLastStart[block] = max;
+        }
 
         float startTime = -1f / EDGE;
         float endTime = 1f + LIFE;
@@ -239,7 +260,7 @@ public class UninstallDissolveView extends View {
         mAnimator.setDuration(DURATION);
         mAnimator.setInterpolator(new LinearInterpolator());
         mAnimator.addUpdateListener(animation -> {
-            if (!mLauncher.isInState(mState)) {
+            if (!mLauncher.isInState(mState) || getWindowVisibility() != VISIBLE) {
                 animation.cancel();
                 return;
             }
@@ -292,7 +313,15 @@ public class UninstallDissolveView extends View {
             canvas.restoreToCount(layer);
         }
 
-        for (int i = 0; i < mCount; i++) {
+        for (int block = 0; block < mFirstStart.length; block++) {
+            if (mTime < mFirstStart[block] || mTime - mLastStart[block] >= LIFE) continue;
+            int first = block * PARTICLES_PER_BLOCK;
+            drawParticles(canvas, first, Math.min(mCount, first + PARTICLES_PER_BLOCK));
+        }
+    }
+
+    private void drawParticles(Canvas canvas, int first, int end) {
+        for (int i = first; i < end; i++) {
             float age = mTime - mStart[i];
             if (age < 0f || age >= LIFE) continue;
             float x = mOriginX[i] + mVelocityX[i] * age + 0.5f * mAccelerationX * age * age;
