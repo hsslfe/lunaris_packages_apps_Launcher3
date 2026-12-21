@@ -26,6 +26,8 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.os.LocaleList;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.util.AttributeSet;
@@ -54,6 +56,8 @@ public class MemInfoView extends TextView implements Insettable {
     static final int ALPHA_CONTENT = 2;
     private static final long REFRESH_INTERVAL_MS = 3000L;
 
+    private static final long ZRAM_RETRY_MS = 30_000L;
+    private static final int[] RAM_SIZES_GB = {1, 2, 3, 4, 6, 8, 10, 12, 16, 32, 48, 64};
     private static final String TAG = "MemInfoView";
 
     public static final FloatProperty<MemInfoView> STATE_CTRL_ALPHA =
@@ -167,8 +171,10 @@ public class MemInfoView extends TextView implements Insettable {
         LayoutParams lp = (LayoutParams) getLayoutParams();
         int bottomMargin = mDp.getOverviewActionsClaimedSpaceBelow();
 
+        int gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
+        if (lp.bottomMargin == bottomMargin && lp.gravity == gravity) return;
         lp.setMargins(lp.leftMargin, lp.topMargin, lp.rightMargin, bottomMargin);
-        lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
+        lp.gravity = gravity;
         setLayoutParams(lp);
     }
 
@@ -179,19 +185,19 @@ public class MemInfoView extends TextView implements Insettable {
     }
 
     private int roundToNearestKnownRamSize(double memoryGB) {
-        int[] knownSizes = {1, 2, 3, 4, 6, 8, 10, 12, 16, 32, 48, 64};
         if (memoryGB <= 0) return 1;
-        for (int size : knownSizes) {
+        for (int size : RAM_SIZES_GB) {
             if (memoryGB <= size) return size;
         }
-        return knownSizes[knownSizes.length - 1];
+        return RAM_SIZES_GB[RAM_SIZES_GB.length - 1];
     }
 
     private long getZramSize() {
         long zramSize = 0;
 
         try (BufferedReader reader = new BufferedReader(new FileReader("/sys/block/zram0/disksize"))) {
-            zramSize = Long.parseLong(reader.readLine().trim());
+            String size = reader.readLine();
+            if (size != null) zramSize = Long.parseLong(size.trim());
         } catch (IOException | NumberFormatException e) {
             Log.w(TAG, "Primary ZRAM location failed, trying fallback", e);
         }
@@ -234,25 +240,35 @@ public class MemInfoView extends TextView implements Insettable {
     private final class MemoryWorker implements Runnable {
         private final ActivityManager.MemoryInfo mInfo = new ActivityManager.MemoryInfo();
         private long mZramSize;
+        private long mRetryZramAt;
+        private long mTotalBytes;
+        private long mDisplayedZram;
+        private LocaleList mLocales;
+        private String mCapacity;
 
         @Override
         public void run() {
             mActivityManager.getMemoryInfo(mInfo);
             boolean showZram = LauncherPrefs.RECENTS_MEMINFO_ZRAM.get(mContext);
-            if (showZram && mZramSize == 0) {
+            // Keep sampling free memory even when the kernel exposes no ZRAM data.
+            if (showZram && mZramSize == 0 && SystemClock.elapsedRealtime() >= mRetryZramAt) {
                 mZramSize = getZramSize();
+                mRetryZramAt = SystemClock.elapsedRealtime() + ZRAM_RETRY_MS;
             }
             long zramSize = showZram ? mZramSize : 0;
-            String totalResult = formatTotalMemory(mInfo);
-            String availResult = Formatter.formatShortFileSize(mContext, mInfo.availMem);
-            String text;
-            if (zramSize > 0) {
-                String zramResult = Formatter.formatShortFileSize(mContext, zramSize);
-                text = String.format(Locale.getDefault(), mMemInfoText, availResult,
-                        totalResult + " + " + zramResult);
-            } else {
-                text = String.format(Locale.getDefault(), mMemInfoText, availResult, totalResult);
+            LocaleList locales = mContext.getResources().getConfiguration().getLocales();
+            if (mTotalBytes != mInfo.totalMem || mDisplayedZram != zramSize
+                    || !locales.equals(mLocales)) {
+                mTotalBytes = mInfo.totalMem;
+                mDisplayedZram = zramSize;
+                mLocales = locales;
+                mCapacity = formatTotalMemory(mInfo);
+                if (zramSize > 0) {
+                    mCapacity += " + " + Formatter.formatShortFileSize(mContext, zramSize);
+                }
             }
+            String availResult = Formatter.formatShortFileSize(mContext, mInfo.availMem);
+            String text = String.format(Locale.getDefault(), mMemInfoText, availResult, mCapacity);
 
             MAIN_EXECUTOR.execute(() -> {
                 if (mWorker != this) return;
