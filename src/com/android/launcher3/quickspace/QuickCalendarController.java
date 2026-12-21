@@ -70,6 +70,7 @@ public final class QuickCalendarController {
   private final Runnable mChangeListener;
   private final Handler mHandler;
   private final Runnable mTimedRefresh;
+  private final Runnable mProviderRefresh;
   private final ContentObserver mObserver;
   private boolean mQueryInFlight;
   private boolean mRefreshPending;
@@ -84,15 +85,14 @@ public final class QuickCalendarController {
     mChangeListener = changeListener;
     mHandler = new Handler(context.getMainLooper());
     mTimedRefresh = this::refresh;
+    mProviderRefresh = this::refresh;
     mObserver = new ContentObserver(mHandler) {
       @Override
       public void onChange(boolean selfChange) {
-        refresh();
-      }
-
-      @Override
-      public void onChange(boolean selfChange, Uri uri) {
-        refresh();
+        // A single provider transaction can notify Events, Instances and Calendars.
+        if (mStarted && !mDestroyed && !mHandler.hasCallbacks(mProviderRefresh)) {
+          mHandler.post(mProviderRefresh);
+        }
       }
     };
   }
@@ -104,11 +104,6 @@ public final class QuickCalendarController {
     }
     if (mDestroyed) return;
     mStarted = true;
-    if (!isEnabled() || !hasPermission()) {
-      clearUnavailableEvent();
-      return;
-    }
-    registerObserver();
     refresh();
   }
 
@@ -121,6 +116,7 @@ public final class QuickCalendarController {
     mGeneration++;
     mRefreshPending = false;
     mHandler.removeCallbacks(mTimedRefresh);
+    mHandler.removeCallbacks(mProviderRefresh);
     unregisterObserver();
   }
 
@@ -144,6 +140,7 @@ public final class QuickCalendarController {
       return;
     }
     if (mDestroyed || !mStarted) return;
+    mHandler.removeCallbacks(mProviderRefresh);
     if (!isEnabled() || !hasPermission()) {
       clearUnavailableEvent();
       return;
@@ -180,6 +177,7 @@ public final class QuickCalendarController {
     mGeneration++;
     mRefreshPending = false;
     mHandler.removeCallbacks(mTimedRefresh);
+    mHandler.removeCallbacks(mProviderRefresh);
     unregisterObserver();
     setEvent(null);
   }
