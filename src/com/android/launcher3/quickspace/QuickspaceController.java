@@ -69,7 +69,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
     private volatile Drawable mConditionImage;
     private volatile boolean mOmniJawsEnabled;
     private volatile boolean mOmniRegistered;
-    private boolean mMediaRegistered = false;
+    private volatile boolean mMediaRegistered;
     private volatile boolean mDestroyed = false;
 
     private static final long PSA_UPDATE_DELAY_MS = 3 * 60 * 1000;
@@ -143,6 +143,10 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
                     Log.w(TAG, "weather update failed", e);
             }
         }
+    };
+
+    private final Runnable mRefreshMedia = () -> {
+        if (mMediaRegistered && updateMediaController()) notifyListeners();
     };
 
     private final Runnable mPsaRunnable = new Runnable() {
@@ -542,6 +546,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
         if (mDestroyed) return;
         
         registerMediaController();
+        mHandler.removeCallbacks(mRefreshMedia);
         updateMediaController();
         decideWeatherProvider();
         
@@ -640,9 +645,10 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
         if (mDestroyed || mWeatherOnly || mMediaRegistered) return;
         
         try {
-            MSMHProxy.INSTANCE(mAppContext).addMediaMetadataListener(this);
             mMediaRegistered = true;
+            MSMHProxy.INSTANCE(mAppContext).addMediaMetadataListener(this);
         } catch (Exception e) {
+            mMediaRegistered = false;
             Log.e(TAG, "Error registering media controller", e);
         }
     }
@@ -656,6 +662,7 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
             Log.e(TAG, "Error unregistering media controller", e);
         }
         mMediaRegistered = false;
+        mHandler.removeCallbacks(mRefreshMedia);
     }
 
     private boolean updateMediaController() {
@@ -683,15 +690,20 @@ public class QuickspaceController implements OmniJawsClient.OmniJawsObserver,
         }
     }
 
+    private void scheduleMediaRefresh() {
+        // Playback and metadata callbacks often describe the same session change.
+        if (mMediaRegistered && !mHandler.hasCallbacks(mRefreshMedia)) {
+            mHandler.post(mRefreshMedia);
+        }
+    }
+
     @Override
     public void onMediaMetadataChanged() {
-        if (mDestroyed) return;
-        if (updateMediaController()) notifyListeners();
+        scheduleMediaRefresh();
     }
 
     @Override
     public void onPlaybackStateChanged() {
-        if (mDestroyed) return;
-        if (updateMediaController()) notifyListeners();
+        scheduleMediaRefresh();
     }
 }
