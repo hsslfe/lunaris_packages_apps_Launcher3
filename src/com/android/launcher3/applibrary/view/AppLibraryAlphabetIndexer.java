@@ -26,6 +26,7 @@ public class AppLibraryAlphabetIndexer extends View {
             "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "#"
     };
 
+    private final Paint.FontMetrics mFontMetrics = new Paint.FontMetrics();
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private OnSectionSelectedListener mListener;
     private final int mTouchSlop;
@@ -95,9 +96,9 @@ public class AppLibraryAlphabetIndexer extends View {
         float itemHeight = (float) height / count;
         float xPos = width / 2f;
 
-        Paint.FontMetrics fontMetrics = mPaint.getFontMetrics();
-        float fontHeight = fontMetrics.descent - fontMetrics.ascent;
-        float baseLineOffset = (itemHeight - fontHeight) / 2f - fontMetrics.ascent;
+        mPaint.getFontMetrics(mFontMetrics);
+        float fontHeight = mFontMetrics.descent - mFontMetrics.ascent;
+        float baseLineOffset = (itemHeight - fontHeight) / 2f - mFontMetrics.ascent;
 
         for (int i = 0; i < count; i++) {
             float yPos = getPaddingTop() + i * itemHeight + baseLineOffset;
