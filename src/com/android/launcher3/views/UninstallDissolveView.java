@@ -21,6 +21,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.LinearInterpolator;
 
+import androidx.recyclerview.widget.DefaultItemAnimator;
+import androidx.recyclerview.widget.RecyclerView;
+
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.Launcher;
@@ -74,6 +77,11 @@ public class UninstallDissolveView extends View {
     private final float mAccelerationX;
     private final float mAccelerationY;
     private final ValueAnimator mAnimator = ValueAnimator.ofFloat(0f, 1f);
+    private RecyclerView mDrawer;
+    private RecyclerView.OnScrollListener mScrollListener;
+    private DrawerAnimator mDrawerAnimator;
+    private Workspace<?> mPageHost;
+    private int mStartScrollX;
     private float mTime;
     private float mLabelAlpha = 1f;
 
@@ -99,27 +107,110 @@ public class UninstallDissolveView extends View {
                 if (children.getChildAt(i) instanceof BubbleTextView icon
                         && icon.getTag() instanceof ItemInfo info && matcher.test(info)
                         && icon.getWidth() > 0 && icon.getHeight() > 0
-                        && isDrawn(icon, dragLayer)) {
+                        && icon.getLocalVisibleRect(new Rect()) && isDrawn(icon, dragLayer)) {
                     icons.add(icon);
                 }
             }
         }
         for (BubbleTextView icon : icons) {
             UninstallDissolveView view = create(launcher, state, icon);
-            if (view != null) view.start();
+            if (view == null) continue;
+            if (!isDrawn(icon, launcher.getHotseat())) {
+                view.mPageHost = workspace;
+                view.mStartScrollX = workspace.getScrollX();
+            }
+            view.start();
         }
     }
 
     public static void playForRemovedDrawerApps(Launcher launcher, Predicate<ItemInfo> matcher) {
         if (!ValueAnimator.areAnimatorsEnabled() || !launcher.isStarted()
                 || !launcher.isInState(LauncherState.ALL_APPS)) return;
-        ViewGroup drawer = launcher.getAppsView().getActiveRecyclerView();
-        if (drawer == null) return;
+        RecyclerView drawer = launcher.getAppsView().getActiveRecyclerView();
+        if (drawer == null || !drawer.isAttachedToWindow() || drawer.isComputingLayout()) {
+            return;
+        }
         List<BubbleTextView> icons = new ArrayList<>();
         collectDrawerIcons(drawer, matcher, icons);
         for (BubbleTextView icon : icons) {
             UninstallDissolveView view = create(launcher, LauncherState.ALL_APPS, icon);
-            if (view != null) view.start();
+            if (view != null) view.startInDrawer(drawer, icon);
+        }
+    }
+
+    /**
+     * The drawer normally disables item animations. Let RecyclerView own the translations
+     * for this removal so recycling, scrolling and subsequent layouts can interrupt them.
+     */
+    private static final class DrawerAnimator extends DefaultItemAnimator {
+        private int mEffects;
+
+        DrawerAnimator() {
+            setSupportsChangeAnimations(false);
+            setRemoveDuration(560);
+            setMoveDuration(300);
+            setAddDuration(100);
+        }
+
+        @Override
+        public boolean animateRemove(RecyclerView.ViewHolder holder) {
+            // The overlay draws the departing icon. Keep the normal removal phase to
+            // delay moves until the dissolve has cleared most of the original cell.
+            boolean pending = super.animateRemove(holder);
+            if (pending) holder.itemView.setAlpha(0f);
+            return pending;
+        }
+    }
+
+    private void startInDrawer(RecyclerView drawer, BubbleTextView icon) {
+        mDrawer = drawer;
+        Rect cell = new Rect(0, 0, icon.getWidth(), icon.getHeight());
+        drawer.offsetDescendantRectToMyCoords(icon, cell);
+        int left = cell.left - Math.round(mSnapshotBounds.left);
+        int top = cell.top - Math.round(mSnapshotBounds.top);
+        layout(left, top, left + getLayoutParams().width, top + getLayoutParams().height);
+        drawer.getOverlay().add(this);
+
+        if (drawer.getItemAnimator() == null) drawer.setItemAnimator(new DrawerAnimator());
+        if (drawer.getItemAnimator() instanceof DrawerAnimator animator) {
+            mDrawerAnimator = animator;
+            animator.mEffects++;
+        }
+        mScrollListener = new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                offsetLeftAndRight(-dx);
+                offsetTopAndBottom(-dy);
+                if (!isIconVisible()) mAnimator.cancel();
+            }
+        };
+        drawer.addOnScrollListener(mScrollListener);
+        mAnimator.start();
+    }
+
+    private boolean isIconVisible() {
+        return getTop() + mIconBounds.bottom > 0
+                && getTop() + mIconBounds.top < mDrawer.getHeight()
+                && getLeft() + mIconBounds.right > 0
+                && getLeft() + mIconBounds.left < mDrawer.getWidth();
+    }
+
+    private void releaseDrawer() {
+        RecyclerView drawer = mDrawer;
+        if (drawer == null) return;
+        mDrawer = null;
+        drawer.removeOnScrollListener(mScrollListener);
+        mScrollListener = null;
+        DrawerAnimator animator = mDrawerAnimator;
+        mDrawerAnimator = null;
+        if (animator != null && --animator.mEffects == 0) {
+            // A fling may take the dissolve offscreen while visible neighbours still move.
+            // Wait for those moves and leave any replacement animator alone.
+            drawer.post(() -> animator.isRunning(() -> drawer.post(() -> {
+                if (drawer.getItemAnimator() == animator && animator.mEffects == 0) {
+                    drawer.setItemAnimator(null);
+                }
+            })));
         }
     }
 
@@ -164,7 +255,8 @@ public class UninstallDissolveView extends View {
         if (snapshot == null) return null;
         DragLayer dragLayer = launcher.getDragLayer();
         Rect bounds = new Rect();
-        float scale = dragLayer.getDescendantRectRelativeToSelf(icon, bounds);
+        float scale = state == LauncherState.ALL_APPS ? 1f
+                : dragLayer.getDescendantRectRelativeToSelf(icon, bounds);
         return new UninstallDissolveView(launcher, state, snapshot, iconSource, bounds, scale);
     }
 
@@ -260,9 +352,14 @@ public class UninstallDissolveView extends View {
         mAnimator.setDuration(DURATION);
         mAnimator.setInterpolator(new LinearInterpolator());
         mAnimator.addUpdateListener(animation -> {
-            if (!mLauncher.isInState(mState) || getWindowVisibility() != VISIBLE) {
+            if (!mLauncher.isInState(mState) || getWindowVisibility() != VISIBLE
+                    || (mDrawer != null && (!mDrawer.isShown() || !isIconVisible()
+                            || mLauncher.getAppsView().getActiveRecyclerView() != mDrawer))) {
                 animation.cancel();
                 return;
+            }
+            if (mPageHost != null) {
+                setTranslationX(mStartScrollX - mPageHost.getScrollX());
             }
             float fraction = animation.getAnimatedFraction();
             mTime = startTime + fraction * (endTime - startTime);
@@ -272,7 +369,11 @@ public class UninstallDissolveView extends View {
         mAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (getParent() instanceof ViewGroup parent) {
+                if (mDrawer != null) {
+                    RecyclerView drawer = mDrawer;
+                    releaseDrawer();
+                    drawer.getOverlay().remove(UninstallDissolveView.this);
+                } else if (getParent() instanceof ViewGroup parent) {
                     parent.removeView(UninstallDissolveView.this);
                 }
             }
@@ -286,7 +387,14 @@ public class UninstallDissolveView extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        if (mDrawer != null) {
+            // A detached host can retain its overlay across reattachment.
+            RecyclerView drawer = mDrawer;
+            releaseDrawer();
+            drawer.post(() -> drawer.getOverlay().remove(this));
+        }
         super.onDetachedFromWindow();
+        setVisibility(INVISIBLE);
         mAnimator.removeAllListeners();
         mAnimator.removeAllUpdateListeners();
         mAnimator.cancel();
