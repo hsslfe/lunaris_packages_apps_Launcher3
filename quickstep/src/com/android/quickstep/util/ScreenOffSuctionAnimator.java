@@ -1056,7 +1056,13 @@ public final class ScreenOffSuctionAnimator {
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
             if (oldw > 0 && oldh > 0 && (w != oldw || h != oldh)) {
-                post(ScreenOffSuctionAnimator.this::sleepNow);
+                // Layout can post a fallback just as wake tears this overlay down.
+                // Never consume a newer gesture or remove its replacement window.
+                post(() -> {
+                    if (mToken == mGeneration && mView == this && mSleepAction != null) {
+                        sleepNow();
+                    }
+                });
             }
         }
 
