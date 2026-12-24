@@ -17,6 +17,7 @@ package com.android.quickstep.views
 
 import android.content.Context
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.util.AttributeSet
@@ -51,6 +52,11 @@ constructor(
         actionOutline = OverviewActionsView.ActionOutline.update(
             this, actionOutline, R.dimen.recents_clear_all_outline_radius
         )
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (isAttachedToWindow) updateActionOutline()
     }
 
     override fun onAttachedToWindow() {

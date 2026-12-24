@@ -4996,6 +4996,13 @@ public abstract class RecentsView<
     @Override
     protected void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (mTaskOutlineEnabled) {
+            int color = LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.get(getContext());
+            if (mTaskOutlineColor != color) {
+                mTaskOutlineColor = color;
+                doScrollScale();
+            }
+        }
         updateRecentsRotation();
         onOrientationChanged();
     }

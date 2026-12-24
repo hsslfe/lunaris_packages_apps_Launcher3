@@ -670,6 +670,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     @Override
     protected void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (mPrefsRegistered) updateActionOutlines();
         updateVerticalMargin(DisplayController.getNavigationMode(getContext()));
     }
 
