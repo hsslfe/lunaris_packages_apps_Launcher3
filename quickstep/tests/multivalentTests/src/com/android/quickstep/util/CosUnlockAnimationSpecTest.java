@@ -43,6 +43,15 @@ public class CosUnlockAnimationSpecTest {
     }
 
     @Test
+    public void homeWallpaperUsesTheLiveWindowAndAvoidsAnEmptyStandardZoom() {
+        assertEquals(0f, BaseDepthController.homeWallpaperStart(0f, 1f, 0.3f), 0f);
+        assertEquals(0.7f, BaseDepthController.homeWallpaperStart(0f, 0f, 0.7f), 0f);
+        assertEquals(0.4f, BaseDepthController.homeWallpaperStart(0.4f, 1f, 0.3f), 0f);
+        assertEquals(0.4f, BaseDepthController.homeWallpaperStart(0.4f, 0f, 0.7f), 0f);
+        assertEquals(0f, BaseDepthController.homeWallpaperStart(0f, 0f, 0f), 0f);
+    }
+
+    @Test
     public void onlyTheCurrentWallpaperWindowCanResumeAReportedZoom() {
         assertEquals(0f, BaseDepthController.wallpaperHandoffStart(false, 0.8f), 0f);
         assertEquals(0f, BaseDepthController.wallpaperHandoffStart(true, -1f), 0f);

@@ -40,6 +40,7 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.core.view.OneShotPreDrawListener;
 
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.Flags;
@@ -125,6 +126,7 @@ public class BaseDepthController {
     private boolean mAllowWallpaperZooming;
     private boolean mAlternativeWallpaperZooming;
     @Nullable private ValueAnimator mWallpaperZoomHandoffAnimator;
+    @Nullable private OneShotPreDrawListener mWallpaperRevealOnDraw;
     private float mWallpaperZoomHandoffStart;
     private float mWallpaperZoomHandoffTarget;
 
@@ -402,7 +404,7 @@ public class BaseDepthController {
             if (token == null) return;
             mWallpaperHandoffPending = false;
             if (mAppWallpaperAnimator == null && mAppWallpaperLaunchHandoffOwner == null) {
-                animateWallpaperZoomHandoff(token);
+                animateWallpaperZoomHandoff(root, token);
                 return;
             }
         }
@@ -538,12 +540,29 @@ public class BaseDepthController {
         return sameWindow && lastZoom >= 0f ? lastZoom : 0f;
     }
 
-    private void animateWallpaperZoomHandoff(IBinder token) {
+    @VisibleForTesting
+    static float homeWallpaperStart(float lastZoom, float targetZoom, float appZoom) {
+        // Suppression sends zero for both zoom modes. In the non-inverted mode zero
+        // is also the home endpoint, so use the app-close starting depth in that case.
+        // Otherwise continue from the actual window to avoid a jump on rapid wake.
+        return lastZoom == 0f && targetZoom == 0f ? appZoom : lastZoom;
+    }
+
+    private void animateWallpaperZoomHandoff(View root, IBinder token) {
         cancelWallpaperZoomHandoff();
 
         float rawDepth = getCurrentRawWallpaperDepth();
         float targetZoom = getWallpaperZoom(rawDepth);
         float startZoom = wallpaperHandoffStart(token == mWallpaperWindowToken, mLastWallpaperZoom);
+        // Only the suppressed-to-home transition uses the app-close profile. Keep
+        // overview, widgets, app launches and fallback activities on their own paths.
+        boolean revealHome = mAllowWallpaperZooming && mLauncher != null
+                && mLauncher.getStateManager().isInStableState(LauncherState.NORMAL)
+                && Float.compare(rawDepth, LauncherState.NORMAL.getDepth(mLauncher)) == 0;
+        if (revealHome) {
+            startZoom = homeWallpaperStart(startZoom, targetZoom,
+                    getWallpaperZoom(getBackgroundAppDepth()));
+        }
         if (Float.compare(startZoom, targetZoom) == 0) {
             submitWallpaperZoom(targetZoom, /* force */ true);
             return;
@@ -553,8 +572,14 @@ public class BaseDepthController {
         mWallpaperZoomHandoffStart = startZoom;
         mWallpaperZoomHandoffTarget = targetZoom;
         mWallpaperZoomHandoffAnimator = animator;
-        animator.setDuration(WALLPAPER_ZOOM_HANDOFF_DURATION_MS);
-        animator.setInterpolator(Interpolators.EMPHASIZED_DECELERATE);
+        if (revealHome) {
+            animator.setDuration(AppAnimationSpeed.scale(ScalingWorkspaceRevealAnim.SCALE_DURATION_MS,
+                    AppAnimationSpeed.getCloseScale(mActivity)));
+            animator.setInterpolator(ScalingWorkspaceRevealAnim.SCALE_INTERPOLATOR);
+        } else {
+            animator.setDuration(WALLPAPER_ZOOM_HANDOFF_DURATION_MS);
+            animator.setInterpolator(Interpolators.EMPHASIZED_DECELERATE);
+        }
         animator.addUpdateListener(animation -> {
             if (mWallpaperZoomHandoffAnimator != animation) {
                 return;
@@ -582,7 +607,18 @@ public class BaseDepthController {
                 }
             }
         });
-        animator.start();
+        // A token can outlive window visibility during wake. Do not spend the reveal
+        // behind a hidden launcher. Visible home and an already drawing wake start now.
+        if (revealHome && (!root.isShown() || root.getWindowVisibility() != View.VISIBLE)) {
+            mWallpaperRevealOnDraw = OneShotPreDrawListener.add(root, () -> {
+                if (mWallpaperZoomHandoffAnimator != animator) return;
+                mWallpaperRevealOnDraw = null;
+                if (root.getWindowToken() == token) animator.start();
+                else cancelWallpaperZoomHandoff();
+            });
+        } else {
+            animator.start();
+        }
     }
 
     private boolean isBetweenCurrentAndHandoffTarget(float targetZoom, float currentZoom) {
@@ -596,6 +632,10 @@ public class BaseDepthController {
     }
 
     private void cancelWallpaperZoomHandoff() {
+        if (mWallpaperRevealOnDraw != null) {
+            mWallpaperRevealOnDraw.removeListener();
+            mWallpaperRevealOnDraw = null;
+        }
         if (mWallpaperZoomHandoffAnimator != null) {
             ValueAnimator animator = mWallpaperZoomHandoffAnimator;
             mWallpaperZoomHandoffAnimator = null;
