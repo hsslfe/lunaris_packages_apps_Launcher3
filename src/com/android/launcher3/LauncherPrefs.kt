@@ -676,8 +676,8 @@ data class ContextualItem<T>(
     fun defaultValueFromContext(context: Context): T {
         // Monet can replace the accent overlay without restarting Launcher. Only the
         // fallback is dynamic. SharedPreferences still wins for a user-selected color.
-        if (this === LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR ||
-            this === LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR
+        if (sharedPrefKey == LauncherPrefs.RECENTS_TASK_OUTLINE_COLOR.sharedPrefKey ||
+            sharedPrefKey == LauncherPrefs.RECENTS_ACTION_OUTLINE_COLOR.sharedPrefKey
         ) {
             return defaultSupplier(context)
         }
