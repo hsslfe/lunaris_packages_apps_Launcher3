@@ -83,7 +83,15 @@ import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.quickstep.util.AnimUtils.completeRunnableListCallback;
 import static com.android.quickstep.util.SplitAnimationTimings.TABLET_HOME_TO_SPLIT;
 import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_BOUNCER_SHOWING;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DEVICE_DOZING;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DEVICE_DREAMING;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_GOING_AWAY;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_WAKEFULNESS_MASK;
+import static com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_AWAKE;
+import static com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_GOING_TO_SLEEP;
+import static com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_WAKING;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50;
 
 import android.animation.Animator;
@@ -299,6 +307,8 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     private PredictedContainerInfo mAllAppsPredictions;
     private HotseatPredictionController mHotseatPredictionController;
     private DepthController mDepthController;
+    private boolean mSleepHandoff;
+    private long mLastWakefulness = -1L;
     private HomeUnlockRevealController mUnlockAnimationController;
     private final Runnable mSystemUiStateChangeListener = this::updateWallpaperZoomForSystemUi;
     private QuickstepTransitionManager mAppTransitionManager;
@@ -836,14 +846,64 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         removeBackAnimationCallback(mSplitSelectStateController.getSplitBackHandler());
     }
 
-    private void updateWallpaperZoomForSystemUi() {
+    /** Reconcile both possible orderings of the unlock binder call and the wake flags. */
+    public void updateWallpaperZoomForSystemUi() {
         if (mDepthController == null) {
             return;
         }
         long stateFlags = SystemUiProxy.INSTANCE.get(this).getLastSystemUiStateFlags();
-        boolean wallpaperOwnedBySystemUi = SystemUiFlagUtils.isLocked(stateFlags)
-                || (stateFlags & SYSUI_STATE_DEVICE_DOZING) != 0;
-        mDepthController.setWallpaperZoomSuppressed(wallpaperOwnedBySystemUi);
+        long wakefulness = stateFlags & SYSUI_STATE_WAKEFULNESS_MASK;
+        // The lock flag can arrive after WAKING on a quick second press. Keep the
+        // launcher out of the wallpaper transition until wakefulness settles.
+        boolean enteringSleep = wakefulness == WAKEFULNESS_GOING_TO_SLEEP
+                && mLastWakefulness != WAKEFULNESS_GOING_TO_SLEEP;
+        mLastWakefulness = wakefulness;
+        if (enteringSleep) {
+            mSleepHandoff = true;
+            if (mUnlockAnimationController != null) {
+                mUnlockAnimationController.onGoingToSleep();
+            }
+            // Hold the visible home frame until the panel is actually hidden.
+            mDepthController.holdWallpaperForSleep();
+        }
+        if (wakefulness == WAKEFULNESS_GOING_TO_SLEEP) return;
+        if (mSleepHandoff && (wakefulness == WAKEFULNESS_WAKING ||
+                wakefulness == WAKEFULNESS_AWAKE) && mScreenOffAnimator != null
+                && mScreenOffAnimator.isRunning()) {
+            mScreenOffAnimator.destroy();
+            mScreenOffAnimator = null;
+        }
+        boolean directWake = mUnlockAnimationController != null
+                && mUnlockAnimationController.isDirectWakeReveal();
+        boolean waiting = mUnlockAnimationController != null
+                && mUnlockAnimationController.isWaitingForWorkspaceFrame();
+        // GOING_AWAY alone masks a still-showing keyguard in isLocked(). Releasing
+        // on that intermediate state can start, zero and restart the same handoff.
+        long lockFlags = directWake || mSleepHandoff
+                ? stateFlags & ~SYSUI_STATE_STATUS_BAR_KEYGUARD_GOING_AWAY : stateFlags;
+        boolean locked = SystemUiFlagUtils.isLocked(lockFlags);
+        boolean dozing = (stateFlags & SYSUI_STATE_DEVICE_DOZING) != 0;
+        if (wakefulness == WAKEFULNESS_AWAKE && !waiting && !dozing
+                && (!locked || (stateFlags & SYSUI_STATE_STATUS_BAR_KEYGUARD_GOING_AWAY) == 0)) {
+            mSleepHandoff = false;
+        }
+        // SystemUI explicitly excludes MODE_WAKE_AND_UNLOCK_FROM_DREAM from direct playback.
+        // Its cached screen-off DREAMING bit can survive both WAKING and the keyguard exit.
+        // Scope this exception to wallpaper zoom and retire it when normal flags take over.
+        if (directWake && (wakefulness == WAKEFULNESS_WAKING || wakefulness == WAKEFULNESS_AWAKE)) {
+            if (dozing || (stateFlags & (SYSUI_STATE_BOUNCER_SHOWING
+                    | SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED)) != 0) {
+                mUnlockAnimationController.finishDirectWakeHandoff();
+            } else if (!SystemUiFlagUtils.isLocked(stateFlags & ~SYSUI_STATE_DEVICE_DREAMING)) {
+                mSleepHandoff = false;
+                if (wakefulness == WAKEFULNESS_AWAKE && !locked) {
+                    mUnlockAnimationController.finishDirectWakeHandoff();
+                }
+                locked = false;
+            }
+        }
+        if (waiting && !locked && !dozing) return;
+        mDepthController.setWallpaperZoomSuppressed(mSleepHandoff || locked || dozing);
     }
 
     @Override

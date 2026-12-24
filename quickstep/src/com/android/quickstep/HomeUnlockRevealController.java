@@ -53,10 +53,16 @@ public final class HomeUnlockRevealController
     private String mActiveStyle;
     private ValueAnimator mAnimator;
     private boolean mAnimatingToUnlocked;
+    private boolean mDirectWakeReveal;
+    private boolean mWaitingForWorkspaceFrame;
     private boolean mPrepared;
+    private volatile long mSleepGeneration;
+    // One-way playback callbacks can be queued across a second synchronous prepare
+    // even when the screen never reached OFF.
+    private volatile long mPreparationId;
     private final Runnable mPrepareTimeout = this::cancel;
     private final ScreenOnTracker.ScreenOnListener mScreenOnListener = isOn -> {
-        if (!isOn) cancel();
+        if (!isOn) onGoingToSleep();
     };
     private final Runnable mSystemUiConnectionListener = () -> {
         if (mLauncher != null && !SystemUiProxy.INSTANCE.get(mLauncher).isActive()) {
@@ -78,12 +84,17 @@ public final class HomeUnlockRevealController
     @Override
     public void prepareForUnlock(boolean animateSmartspace, Rect lockscreenSmartspaceBounds,
             int selectedPage) {
+        long generation = mSleepGeneration;
         Runnable prepare = () -> {
+            if (generation != mSleepGeneration) return;
             cancel();
             if (isEnabled()) {
                 boostRenderer();
                 ensureWorkspaceAnimation();
                 mPrepared = mWorkspaceAnimation.prepareForUnlock();
+                if (mPrepared) mPreparationId++;
+                // GOING_AWAY can arrive well before the home wallpaper is visible.
+                mWaitingForWorkspaceFrame = mPrepared;
                 if (mPrepared) {
                     mLauncher.getDragLayer().postDelayed(mPrepareTimeout, PREPARE_TIMEOUT_MS);
                 }
@@ -105,7 +116,10 @@ public final class HomeUnlockRevealController
 
     @Override
     public void setUnlockAmount(float amount, boolean forceIfAnimating) {
+        long generation = mSleepGeneration;
+        long preparation = mPreparationId;
         MAIN_EXECUTOR.execute(() -> {
+            if (generation != mSleepGeneration || preparation != mPreparationId) return;
             if (!isEnabled()) {
                 cancel();
                 return;
@@ -117,7 +131,9 @@ public final class HomeUnlockRevealController
                 return;
             }
             mLauncher.getDragLayer().removeCallbacks(mPrepareTimeout);
+            boolean wasWaiting = mWaitingForWorkspaceFrame || mDirectWakeReveal;
             stopAnimator();
+            if (wasWaiting) mLauncher.updateWallpaperZoomForSystemUi();
             if (amount >= 1f) {
                 cancel();
             } else if (mPrepared && mWorkspaceAnimation.finishPreparation()) {
@@ -132,7 +148,35 @@ public final class HomeUnlockRevealController
 
     @Override
     public void playUnlockAnimation(boolean unlocked, long duration, long startDelay) {
+        // A swipe or awake fingerprint dismissal can release wallpaper on playback.
+        playUnlockAnimationInternal(unlocked, duration, startDelay, false, false);
+    }
+
+    public boolean isDirectWakeReveal() {
+        return mDirectWakeReveal;
+    }
+
+    public boolean isWaitingForWorkspaceFrame() {
+        return mWaitingForWorkspaceFrame;
+    }
+
+    /** Once flags catch up, a later dream or lock belongs to a new transition. */
+    public void finishDirectWakeHandoff() {
+        mDirectWakeReveal = false;
+    }
+
+    @Override
+    public void playUnlockAnimationWithWallpaperDepth(boolean unlocked, long duration,
+            long startDelay, boolean animateWallpaperDepth) {
+        playUnlockAnimationInternal(unlocked, duration, startDelay, animateWallpaperDepth, true);
+    }
+
+    private void playUnlockAnimationInternal(boolean unlocked, long duration,
+            long startDelay, boolean animateWallpaperDepth, boolean coordinateWallpaper) {
+        long generation = mSleepGeneration;
+        long preparation = mPreparationId;
         MAIN_EXECUTOR.execute(() -> {
+            if (generation != mSleepGeneration || preparation != mPreparationId) return;
             if (!isEnabled()) {
                 cancel();
                 return;
@@ -159,6 +203,14 @@ public final class HomeUnlockRevealController
             ValueAnimator animator = ValueAnimator.ofFloat(from, to);
             mAnimator = animator;
             mAnimatingToUnlocked = unlocked;
+            // Only a direct wake can override stale sleep flags. An awake fingerprint
+            // uses normal lock checks. Credentials wait for the first workspace frame.
+            boolean homeReveal = coordinateWallpaper && unlocked && from == 0f;
+            boolean directWake = homeReveal && animateWallpaperDepth;
+            mDirectWakeReveal = directWake;
+            mWaitingForWorkspaceFrame = homeReveal && !directWake;
+            mLauncher.updateWallpaperZoomForSystemUi();
+            if (mAnimator != animator) return;
             animator.setDuration(Math.round(
                     mWorkspaceAnimation.getDuration(duration) * Math.abs(to - from)));
             long revealStartDelay = Math.max(0L, startDelay);
@@ -178,6 +230,11 @@ public final class HomeUnlockRevealController
                 } else {
                     boostRenderer();
                     mWorkspaceAnimation.setUnlockAmount((Float) value.getAnimatedValue());
+                    if (mWaitingForWorkspaceFrame) {
+                        mWaitingForWorkspaceFrame = false;
+                        mLauncher.updateWallpaperZoomForSystemUi();
+                        if (mAnimator != value) return;
+                    }
                     if (unlocked && mWorkspaceAnimation.isFinished()) {
                         cancel();
                     }
@@ -207,12 +264,6 @@ public final class HomeUnlockRevealController
         if (unlocked && mLauncher != null) {
             playClock(true, CLOCK_ONLY_DURATION_MS, 0);
         }
-    }
-
-    @Override
-    public void playUnlockAnimationWithWallpaperDepth(boolean unlocked, long duration,
-            long startDelay, boolean animateWallpaperDepth) {
-        playUnlockAnimation(unlocked, duration, startDelay);
     }
 
     @Override
@@ -280,18 +331,30 @@ public final class HomeUnlockRevealController
     }
 
     private void stopAnimator() {
+        mDirectWakeReveal = false;
+        mWaitingForWorkspaceFrame = false;
         mAnimatingToUnlocked = false;
         if (mAnimator != null) {
             ValueAnimator animator = mAnimator;
             mAnimator = null;
+            animator.removeAllUpdateListeners();
+            animator.removeAllListeners();
             animator.cancel();
         }
+    }
+
+    /** Invalidate binder work queued before sleep as well as the active reveal. */
+    public void onGoingToSleep() {
+        mSleepGeneration++;
+        cancel();
     }
 
     public void cancel() {
         if (!mPrepared && mAnimator == null) {
             return;
         }
+        boolean reconcileWallpaper = mDirectWakeReveal || mWaitingForWorkspaceFrame
+                || (mPrepared && mAnimator == null);
         stopAnimator();
         if (mLauncher != null) {
             mLauncher.getDragLayer().removeCallbacks(mPrepareTimeout);
@@ -300,6 +363,9 @@ public final class HomeUnlockRevealController
             mWorkspaceAnimation.reset();
         }
         mPrepared = false;
+        if (reconcileWallpaper && mLauncher != null) {
+            mLauncher.updateWallpaperZoomForSystemUi();
+        }
     }
 
     public void destroy() {
