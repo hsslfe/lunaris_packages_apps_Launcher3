@@ -6,6 +6,7 @@ import android.util.AttributeSet;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.customization.IconSurface;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 
@@ -41,9 +42,13 @@ public class AppLibraryIconView extends BubbleTextView {
     }
 
     @Override
+    public IconSurface getIconSurface() {
+        return IconSurface.DRAWER;
+    }
+
+    @Override
     protected boolean shouldUseTheme() {
-        // Read the current preference when rebinding, rather than the constructor's cached value.
-        return LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION.get(getContext());
+        return getIconSurface().isThemed(getContext());
     }
 
     @Override

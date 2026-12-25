@@ -178,7 +178,9 @@ public class AppLibraryAppearanceTest {
             row.findViewById(R.id.app_icon)
         };
         for (boolean themed : new boolean[] {false, true, false}) {
-            LauncherPrefs.get(mContext).put(LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION, themed);
+            LauncherPrefs.get(mContext).put(LauncherPrefs.DRAWER_THEMED_ICONS,
+                    themed ? LauncherPrefs.DRAWER_THEMED_ICONS_ON
+                            : LauncherPrefs.DRAWER_THEMED_ICONS_OFF);
             for (AppLibraryIconView view : icons) {
                 assertEquals(
                         themed ? FLAG_THEMED : 0,

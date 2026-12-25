@@ -419,7 +419,7 @@ public class AppLibraryContainerView extends FrameLayout
         mPinnedPrefs.registerOnSharedPreferenceChangeListener(mPinnedAppsListener);
         if (mModel != null) refreshPinnedSuggestions(mModel.getCategoryGroups());
         LauncherPrefs.get(getContext()).addListener(this, LauncherPrefs.APP_LIBRARY_SHOW_LABELS,
-                LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION, LauncherPrefs.APP_LIBRARY_ENABLED,
+                LauncherPrefs.DRAWER_THEMED_ICONS, LauncherPrefs.APP_LIBRARY_ENABLED,
                 LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM, LauncherPrefs.APP_LIBRARY_USE_MONET);
         if (mModel != null) mModel.setEnabled(LauncherPrefs.APP_LIBRARY_ENABLED.get(getContext()));
         onThemeChanged();
@@ -439,7 +439,7 @@ public class AppLibraryContainerView extends FrameLayout
         ThemeManager.INSTANCE.get(getContext()).removeChangeListener(this);
         LauncherPrefs.get(getContext()).removeListener(this,
                 LauncherPrefs.APP_LIBRARY_SHOW_LABELS,
-                LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION,
+                LauncherPrefs.DRAWER_THEMED_ICONS,
                 LauncherPrefs.APP_LIBRARY_ENABLED,
                 LauncherPrefs.APP_LIBRARY_BACKGROUND_DIM, LauncherPrefs.APP_LIBRARY_USE_MONET);
         super.onDetachedFromWindow();
@@ -469,7 +469,7 @@ public class AppLibraryContainerView extends FrameLayout
             }
             return;
         }
-        if (LauncherPrefs.ALLAPPS_ICON_CUSTOMIZATION.getSharedPrefKey().equals(key)
+        if (LauncherPrefs.DRAWER_THEMED_ICONS.getSharedPrefKey().equals(key)
                 || LauncherPrefs.APP_LIBRARY_USE_MONET.getSharedPrefKey().equals(key)) {
             onThemeChanged();
             return;
