@@ -99,6 +99,24 @@
             settings:units="dp"
             settings:defaultValueText="@string/recents_task_corner_radius_default" />
 
+        <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+            android:key="pref_recents_card_offset"
+            android:title="@string/recents_card_offset"
+            android:persistent="true"
+            android:min="-80"
+            android:max="80"
+            android:defaultValue="0"
+            settings:units="dp" />
+
+        <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+            android:key="pref_recents_actions_offset"
+            android:title="@string/recents_actions_offset"
+            android:persistent="true"
+            android:min="-80"
+            android:max="80"
+            android:defaultValue="0"
+            settings:units="dp" />
+
         <ListPreference
             android:key="pref_recents_overview_style"
             android:title="@string/recents_overview_style_title"

@@ -30,13 +30,17 @@
             android:contentDescription="@string/recents_screenshot_title"
             android:visibility="gone" />
 
-        <Button
+        <com.android.quickstep.views.OverviewActionTextButton
             android:id="@+id/action_clear_all"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="6dp"
             android:drawableStart="@drawable/ic_clear_all"
             android:text="@string/recents_clear_all_title"
+            android:background="@drawable/bg_overview_actions_button"
+            android:backgroundTint="@null"
+            android:textColor="@color/overview_action_accent"
+            android:drawableTint="@color/overview_action_accent"
             android:visibility="gone" />
 
         <ImageButton

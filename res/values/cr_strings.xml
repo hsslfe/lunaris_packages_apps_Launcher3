@@ -232,6 +232,8 @@
     <string name="recents_task_edge_outline_title">Faded top and bottom outline</string>
     <string name="recents_task_edge_outline_summary">Replace the current card’s full outline with top and bottom strokes that fade around the corners</string>
     <string name="recents_task_outline_width_title">Outline width</string>
+    <string name="recents_card_offset">Recent card vertical offset</string>
+    <string name="recents_actions_offset">Overview actions vertical offset</string>
     <string name="recents_task_corner_radius_title">Task corner radius</string>
     <string name="recents_task_corner_radius_default">Default</string>
 

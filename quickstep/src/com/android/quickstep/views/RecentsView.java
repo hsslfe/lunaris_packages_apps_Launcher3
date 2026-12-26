@@ -1281,6 +1281,9 @@ public abstract class RecentsView<
                     resetTaskVisuals();
                     updatePageOffsets();
                     requestLayout();
+                } else if (LauncherPrefs.RECENTS_CARD_OFFSET.getSharedPrefKey().equals(key)) {
+                    if (mActionsView != null) updateSizeAndPadding();
+                    requestLayout();
                 } else if (LauncherPrefs.RECENTS_TASK_OUTLINE.getSharedPrefKey().equals(key)
                         || LauncherPrefs.RECENTS_TASK_EDGE_OUTLINE.getSharedPrefKey().equals(key)
                         || LauncherPrefs.RECENTS_TASK_OUTLINE_WIDTH.getSharedPrefKey().equals(key)

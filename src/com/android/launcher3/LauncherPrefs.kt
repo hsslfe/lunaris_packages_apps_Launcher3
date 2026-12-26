@@ -472,6 +472,10 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
             backedUpItem("pref_recents_task_outline_color", Int::class.java) { Themes.getColorAccent(it) }
         @JvmField val RECENTS_OPACITY = backedUpItem("pref_recents_opacity", 40)
         @JvmField
+        val RECENTS_CARD_OFFSET = backedUpItem("pref_recents_card_offset", 0)
+        @JvmField
+        val RECENTS_ACTIONS_OFFSET = backedUpItem("pref_recents_actions_offset", 0)
+        @JvmField
         val RECENTS_TASK_CORNER_RADIUS = backedUpItem("pref_recents_task_corner_radius", 26)
         @JvmField val RECENTS_OVERVIEW_STYLE = backedUpItem("pref_recents_overview_style", "new")
         @JvmField val RECENTS_ACTIONS_BLUR = backedUpItem("pref_recents_actions_blur", false)

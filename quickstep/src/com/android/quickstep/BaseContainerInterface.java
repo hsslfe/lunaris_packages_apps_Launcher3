@@ -53,6 +53,7 @@ import androidx.annotation.UiThread;
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.LauncherState;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statemanager.BaseState;
@@ -430,7 +431,15 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
                     Gravity.CENTER,
                     outRect,
                     orientationHandler);
+            // Translate the final phone carousel rect, including the gesture simulator.
+            outRect.offset(0, getCardOffsetPx(context, dp));
         }
+    }
+
+    public static int getCardOffsetPx(Context context, DeviceProfile dp) {
+        if (dp.getDeviceProperties().isTablet()) return 0;
+        return Math.round(LauncherPrefs.RECENTS_CARD_OFFSET.get(context)
+                * context.getResources().getDisplayMetrics().density);
     }
 
     private void calculateLargeTileSize(Context context, DeviceProfile dp, Rect outRect) {

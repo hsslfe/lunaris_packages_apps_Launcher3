@@ -875,6 +875,10 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+        if (LauncherPrefs.RECENTS_ACTIONS_OFFSET.getSharedPrefKey().equals(key)) {
+            updateVerticalMargin(DisplayController.getNavigationMode(getContext()));
+            return;
+        }
         if (ActionOutline.usesPreference(key)) {
             updateActionOutlines();
             return;
@@ -1063,7 +1067,9 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
         LayoutParams actionParams = (LayoutParams) actionBar.getLayoutParams();
         int top = mDp.getOverviewProfile().getActionsTopMarginPx();
-        int bottom = getBottomMargin();
+        int bottom = getBottomMargin() - Math.round(
+                LauncherPrefs.RECENTS_ACTIONS_OFFSET.get(getContext())
+                        * getResources().getDisplayMetrics().density);
         if (actionParams.topMargin == top && actionParams.bottomMargin == bottom) return;
         actionParams.setMargins(actionParams.leftMargin, top, actionParams.rightMargin, bottom);
         actionBar.setLayoutParams(actionParams);
@@ -1098,6 +1104,9 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     public void updateDimension(DeviceProfile dp, Rect taskSize) {
         mDp = dp;
         mTaskSize.set(taskSize);
+        // The new style derives its action baseline from the unshifted task bounds.
+        mTaskSize.offset(0, -com.android.quickstep.BaseContainerInterface.getCardOffsetPx(
+                getContext(), dp));
         updateVerticalMargin(DisplayController.getNavigationMode(getContext()));
         updateForIsTablet();
 
